@@ -6,20 +6,50 @@ import {
   CONSTANTS,
   FORMULAS,
   OPEN_ITEMS,
+  REDUCTION_ORDER_NOTE,
   REGIMENS,
   SPEC,
-  REDUCTION_ORDER_NOTE,
-  aucRangeWarning,
   checkDose,
 } from "./engine.js";
+import { BUILD } from "./build.js";
+import { calculatedDrugs, capNoteText, formatAbout, formatCapNote, formatWorkingStep } from "./display.js";
+import {
+  aboutLede,
+  ageFact,
+  aucHintFor,
+  carboplatinAbout,
+  creatinineFact,
+  docTitle,
+  doseMg,
+  drugToggleLabel,
+  footerMeta,
+  gemcitabineAbout,
+  heightFact,
+  missingNamed,
+  paclitaxelAbout,
+  reductionAppliedLine,
+  regimenSummary,
+  stampLine,
+  strings,
+  weightFact,
+} from "./strings.js";
 
 const app = document.querySelector("#app");
+const header = document.querySelector("#header");
+const dock = document.querySelector("#dock");
 
 const session = {
   F08: blankInputs("F08"),
   F06: blankInputs("F06"),
   F15: blankInputs("F15"),
 };
+
+const starred = new Set();
+let homeQuery = "";
+let homeTab = "all";
+let openRegimen = null;
+const panel = { F08: "calculator", F06: "calculator", F15: "calculator" };
+const instructionsOpen = { F08: true, F06: true, F15: true };
 
 function blankInputs(regimenId) {
   return {
@@ -39,7 +69,7 @@ function el(tag, attrs = {}, ...children) {
     if (key === "class") node.className = value;
     else if (key.startsWith("on") && typeof value === "function") {
       node.addEventListener(key.slice(2).toLowerCase(), value);
-    } else if (key === "checked" || key === "disabled") node[key] = Boolean(value);
+    } else if (key === "checked" || key === "disabled" || key === "hidden") node[key] = Boolean(value);
     else node.setAttribute(key, value === true ? "" : String(value));
   }
   for (const child of children) {
@@ -48,6 +78,30 @@ function el(tag, attrs = {}, ...children) {
   }
   return node;
 }
+
+function svg(path, filled) {
+  const ns = "http://www.w3.org/2000/svg";
+  const node = document.createElementNS(ns, "svg");
+  node.setAttribute("viewBox", "0 0 24 24");
+  node.setAttribute("aria-hidden", "true");
+  const shape = document.createElementNS(ns, "path");
+  shape.setAttribute("d", path);
+  shape.setAttribute("fill", filled ? "currentColor" : "none");
+  shape.setAttribute("stroke", "currentColor");
+  shape.setAttribute("stroke-width", filled ? "0" : "1.8");
+  shape.setAttribute("stroke-linejoin", "round");
+  shape.setAttribute("stroke-linecap", "round");
+  node.append(shape);
+  return node;
+}
+
+const icon = {
+  back: () => svg("M14.5 5.5 L8 12 l6.5 6.5", false),
+  search: () => svg("M11 6 a5 5 0 1 1 0 10 a5 5 0 0 1 0-10 M15.5 15.5 L20 20", false),
+  star: (on) => svg("M12 3.4 l2.3 4.8 5.3.7-3.9 3.6.9 5.3 L12 15.4 7.4 17.8 l.9-5.3 L4.4 8.9 l5.3-.7 z", on),
+  home: () => svg("M4 11 L12 4 l8 7 V20 h-5 v-6 H9 v6 H4 z", true),
+  about: () => svg("M12 4 a8 8 0 1 1 0 16 a8 8 0 0 1 0-16 M12 11 v5 M12 8 h.01", false),
+};
 
 function route() {
   const hash = location.hash.replace(/^#\/?/, "");
@@ -58,287 +112,376 @@ function route() {
   return { name: "missing", id: hash };
 }
 
-function render(options = {}) {
+function render() {
   const current = route();
+  const staying = current.name === "regimen" && current.id === openRegimen;
+  if (openRegimen && !staying) {
+    session[openRegimen] = blankInputs(openRegimen);
+    openRegimen = null;
+  }
   app.replaceChildren();
-  let heading = "Dose Check";
-  let view = null;
-  if (current.name === "home") view = renderHome();
-  else if (current.name === "about") {
-    heading = "About the formulas";
-    view = renderAbout();
+  header.replaceChildren();
+  dock.replaceChildren();
+  let heading = strings.appHeading;
+  if (current.name === "home") {
+    renderHome();
+  } else if (current.name === "about") {
+    heading = strings.aboutTitle;
+    renderAbout();
   } else if (current.name === "regimen") {
-    heading = `${REGIMENS[current.id].code} — ${REGIMENS[current.id].title}`;
-    view = renderRegimen(current.id);
+    heading = REGIMENS[current.id].title;
+    renderRegimen(current.id);
   } else {
-    heading = "Not in this version";
-    view = renderMissing(current.id);
+    heading = strings.notInVersion;
+    renderMissing(current.id);
   }
-  document.title = `${heading} — HPP Gynae-Oncology`;
-  app.append(view);
-  if (options.focus === "height") {
-    app.querySelector("#height")?.focus();
-  } else if (options.focus !== "keep") {
-    const h1 = app.querySelector("h1");
-    if (h1) {
-      h1.setAttribute("tabindex", "-1");
-      h1.focus();
-    }
-  }
+  if (current.name === "regimen") openRegimen = current.id;
+  document.title = docTitle(heading);
+}
+
+function drugNames(regimen) {
+  const names = [];
+  if (regimen.paclitaxelMgPerM2 != null) names.push(strings.drugPaclitaxel);
+  if (regimen.gemcitabineMgPerM2 != null) names.push(strings.drugGemcitabine);
+  names.push(strings.drugCarboplatin);
+  return names.join(", ");
+}
+
+function regimenVisible(regimen) {
+  if (homeTab === "favorites" && !starred.has(regimen.id)) return false;
+  if (homeTab === "paclitaxel" && regimen.paclitaxelMgPerM2 == null) return false;
+  if (homeTab === "gemcitabine" && regimen.gemcitabineMgPerM2 == null) return false;
+  const query = homeQuery.trim().toLowerCase();
+  if (!query) return true;
+  const haystack = [regimen.code, regimen.title, regimen.indication, regimen.source, drugNames(regimen)]
+    .join(" ")
+    .toLowerCase();
+  return haystack.includes(query);
 }
 
 function renderHome() {
-  const root = el("div", {});
-  root.append(
-    el("p", { class: "kicker" }, "Gynae-Oncology · O&G · Hospital Pulau Pinang"),
-    el("h1", {}, "Dose Check"),
-    el(
-      "p",
-      { class: "lede" },
-      "A checking calculator for three chemotherapy regimens. It does not prescribe.",
-    ),
-    el("p", { class: "stamp" }, `${SPEC.phase} · ${SPEC.versionStamp}`),
-    el(
-      "p",
-      { class: "quiet" },
-      "What you type stays on this open page only. Refreshing clears it. Nothing is saved or sent.",
-    ),
-  );
-  const list = el("div", { class: "regimen-list" });
-  for (const regimen of Object.values(REGIMENS)) {
-    list.append(
+  header.append(searchField());
+  header.className = "header";
+  const tabs = el("div", { class: "home-tabs", role: "tablist" });
+  for (const [id, label] of [
+    ["all", strings.tabAll],
+    ["favorites", strings.tabFavorites],
+    ["paclitaxel", strings.tabPaclitaxel],
+    ["gemcitabine", strings.tabGemcitabine],
+  ]) {
+    tabs.append(
       el(
-        "a",
-        { class: "regimen", href: `#/${regimen.id.toLowerCase()}` },
-        el("span", { class: "code" }, regimen.code),
-        el("span", { class: "regimen-title" }, regimen.title),
-        el("span", { class: "regimen-sub" }, `${regimen.indication} · ${regimen.source}`),
+        "button",
+        {
+          type: "button",
+          role: "tab",
+          "data-home-tab": id,
+          "aria-selected": homeTab === id ? "true" : "false",
+          onClick: () => selectHomeTab(id),
+        },
+        label,
       ),
     );
   }
-  root.append(
-    el("h2", { class: "panel" }, "Choose a regimen"),
-    list,
-    el(
-      "p",
-      { class: "quiet" },
-      "Phase 1 has these three forms. Other HPP regimens are not in this version, and no dose is calculated for them.",
-    ),
-    el("p", { class: "quiet" }, el("a", { class: "text-link", href: "#/about" }, "Formulas, sources and open rules")),
+  app.append(
+    el("h1", { class: "visually-hidden" }, strings.appHeading),
+    tabs,
+    el("p", { class: "kicker" }, strings.kicker),
+    el("div", { class: "list", id: "regimen-list" }),
+    el("p", { class: "home-note" }, strings.privacy),
+    el("p", { class: "home-note" }, el("a", { class: "text-link", href: "#/about" }, strings.aboutLink)),
   );
-  return root;
+  paintRegimenList();
+  dock.append(tabBar("home"));
+}
+
+function searchField() {
+  const input = el("input", {
+    type: "search",
+    autocomplete: "off",
+    spellcheck: "false",
+    placeholder: strings.searchPlaceholder,
+    "aria-label": strings.searchLabel,
+    value: homeQuery,
+  });
+  input.addEventListener("input", () => {
+    homeQuery = input.value;
+    paintRegimenList();
+  });
+  return el("label", { class: "search" }, icon.search(), input);
+}
+
+function selectHomeTab(id) {
+  homeTab = id;
+  for (const button of app.querySelectorAll("[data-home-tab]")) {
+    button.setAttribute("aria-selected", button.getAttribute("data-home-tab") === id ? "true" : "false");
+  }
+  paintRegimenList();
+}
+
+function paintRegimenList() {
+  const list = document.querySelector("#regimen-list");
+  if (!list) return;
+  const rows = Object.values(REGIMENS).filter(regimenVisible);
+  list.replaceChildren();
+  if (!rows.length) {
+    const onFavorites = homeTab === "favorites" && homeQuery.trim() === "";
+    list.append(el("p", { class: "empty" }, onFavorites ? strings.noFavorites : strings.noSearch));
+    return;
+  }
+  for (const regimen of rows) {
+    const on = starred.has(regimen.id);
+    const star = el(
+      "button",
+      {
+        type: "button",
+        class: "star",
+        "aria-pressed": on ? "true" : "false",
+        "aria-label": on ? strings.unstar : strings.star,
+        onClick: () => toggleStar(regimen.id),
+      },
+      icon.star(on),
+    );
+    list.append(
+      el(
+        "div",
+        { class: "row" },
+        el(
+          "a",
+          { class: "row-link", href: `#/${regimen.id.toLowerCase()}` },
+          el("span", { class: "row-title" }, regimen.title),
+          el("span", { class: "row-desc" }, regimenSummary(regimen.code, drugNames(regimen))),
+        ),
+        star,
+      ),
+    );
+  }
+}
+
+function toggleStar(id) {
+  if (starred.has(id)) starred.delete(id);
+  else starred.add(id);
+  paintRegimenList();
+}
+
+function tabBar(current) {
+  const bar = el("nav", { class: "tabbar", "aria-label": strings.tabHome });
+  bar.append(
+    el(
+      "a",
+      { class: "nav-btn", href: "#/", "aria-current": current === "home" ? "page" : null },
+      icon.home(),
+      strings.tabHome,
+    ),
+    el(
+      "a",
+      { class: "nav-btn", href: "#/about", "aria-current": current === "about" ? "page" : null },
+      icon.about(),
+      strings.tabAbout,
+    ),
+  );
+  return bar;
 }
 
 function renderAbout() {
+  header.className = "header";
+  header.append(el("div", { class: "header-text" }, el("h1", { class: "header-title" }, strings.aboutTitle)));
   const root = el("div", {});
   root.append(
-    el("a", { class: "back", href: "#/" }, "All regimens"),
     el("p", { class: "kicker" }, SPEC.versionStamp),
-    el("h1", {}, "Formulas and sources"),
-    el(
-      "p",
-      { class: "lede" },
-      `${SPEC.appName} ${SPEC.appVersion}, ${SPEC.phase}. Department of Obstetrics & Gynaecology, Hospital Pulau Pinang. Every figure below is from Outline v0.3 or a decision cited with it.`,
-    ),
+    el("p", { class: "lede" }, aboutLede(SPEC.appName, SPEC.appVersion, SPEC.phase)),
+    el("p", { class: "stamp" }, `${BUILD.version} · ${BUILD.date}`),
   );
-  const formulas = el("div", { class: "card" });
+  const formulas = el("div", {});
   FORMULAS.forEach((formula, index) => {
     formulas.append(
       el(
         "div",
-        { class: index === 0 ? "" : "formula" },
+        { class: index === 0 ? "formula" : "formula" },
         el("h3", {}, formula.name),
         el("p", { class: "expression" }, formula.expression),
-        el("p", { class: "hint" }, formula.source),
-        el("p", {}, formula.rules),
+        formatAbout(formula.source) ? el("p", { class: "hint panel-block" }, formatAbout(formula.source)) : null,
+        formatAbout(formula.rules) ? el("p", { class: "panel-block" }, formatAbout(formula.rules)) : null,
       ),
     );
   });
   root.append(formulas);
 
-  root.append(el("h2", { class: "panel" }, "Phase 1 regimens"));
-  const regimens = el("div", { class: "stack" });
+  root.append(el("h2", {}, strings.phaseRegimens));
   for (const regimen of Object.values(REGIMENS)) {
-    const block = el("div", {});
+    const block = el("div", { class: "panel-block" });
     block.append(el("h3", {}, `${regimen.code} · ${regimen.title}`), el("p", { class: "hint" }, regimen.sourceDetail));
     if (regimen.paclitaxelMgPerM2 != null) {
-      block.append(el("p", {}, `Paclitaxel ${regimen.paclitaxelMgPerM2} mg/m², ${regimen.paclitaxelDays}.`));
+      block.append(el("p", {}, paclitaxelAbout(regimen.paclitaxelMgPerM2, scheduleLabel(regimen.paclitaxelDays))));
     }
     if (regimen.gemcitabineMgPerM2 != null) {
-      block.append(el("p", {}, `Gemcitabine ${regimen.gemcitabineMgPerM2} mg/m², ${regimen.gemcitabineDays}.`));
+      block.append(el("p", {}, gemcitabineAbout(regimen.gemcitabineMgPerM2, scheduleLabel(regimen.gemcitabineDays))));
     }
-    block.append(
-      el(
-        "p",
-        {},
-        `Carboplatin, ${regimen.carboplatinDays}. Printed AUC range, reference only: ${regimen.printedAuc}.`,
-      ),
-    );
-    regimens.append(block);
+    block.append(el("p", {}, carboplatinAbout()));
+    root.append(block);
   }
-  root.append(regimens);
 
-  root.append(el("h2", { class: "panel" }, "Not confirmed"));
-  const gaps = el("div", { class: "block-list" });
-  for (const item of OPEN_ITEMS) gaps.append(el("p", { class: "gap" }, item.text));
-  root.append(gaps);
+  root.append(el("h2", {}, strings.decidedTitle));
+  const decided = el("div", { class: "stack" });
+  for (const line of strings.decided) {
+    const shown = formatAbout(line);
+    if (shown) decided.append(el("p", { class: "quiet" }, shown));
+  }
+  root.append(decided);
 
-  root.append(el("h2", { class: "panel" }, "Decided for this build"));
-  root.append(
-    el(
-      "p",
-      { class: "quiet" },
-      "Outline open item 2, BSA rounding against the cap, is settled for this build: cap the unrounded BSA at 2.0 m², then round to 2 decimal places.",
-    ),
-    el(
-      "p",
-      { class: "quiet" },
-      "D23, confirmed 10 Dec 2026: when the 20% box is ticked, the reduction always applies, in the order calculate, then cap, then ×0.8, then round.",
-    ),
-    el(
-      "p",
-      { class: "quiet" },
-      "D24, confirmed 10 Dec 2026: an exact 0.5 mg is rounded half up. For example, 304.50 mg rounded half up to 305 mg (D24, 10 Dec 2026).",
-    ),
-    el(
-      "p",
-      { class: "quiet" },
-      "D25, 10 Dec 2026: the AUC selected on opening a regimen is the value printed on that form. F08 opens on 5. F06 and F15 open on 4. Any whole number from 1 to 7 can still be chosen.",
-    ),
-    el(
-      "p",
-      { class: "quiet" },
-      "D26, 10 Dec 2026: height 100–220 cm, weight 25–200 kg, age 18–139 years, and creatinine 20–1000 µmol/L, inclusive. Outside that window, no dose is calculated. A height under 3 cm is reported as metres. A creatinine under 20 µmol/L is reported as mg/dL.",
-    ),
-    el(
-      "p",
-      { class: "quiet" },
-      "D27, 10 Dec 2026: if the chosen AUC is outside the range printed on that form, a yellow warning is shown and the dose is still calculated. F08 prints AUC 5–7. F06 prints AUC 4–6. F15 prints AUC 4 on Day 1.",
-    ),
-    el(
-      "p",
-      { class: "quiet" },
-      "D28, 10 Dec 2026: when age is over 90, a yellow Check age warning is shown and the dose is still calculated. Age 90 has no warning. Cockcroft-Gault was derived in adults aged about 18–92 and may overestimate clearance in the very elderly.",
-    ),
-  );
-
-  root.append(el("h2", { class: "panel" }, "Not in this version"));
-  root.append(
-    el(
-      "p",
-      {},
-      "No AKI flag, no cycle counter, no folinic-acid timing, and no F14 blood-count table. Phase 2 regimens are not calculated. Dilution volumes are reference text only.",
-    ),
-  );
+  root.append(el("h2", {}, strings.notInVersionTitle));
+  root.append(el("p", { class: "panel-block" }, strings.notInVersionBody));
   root.append(footer());
-  return root;
+  app.append(root);
+  dock.append(tabBar("about"));
 }
 
 function renderMissing(id) {
-  return el(
-    "div",
-    {},
-    el("a", { class: "back", href: "#/" }, "All regimens"),
-    el("h1", {}, "Not in this version"),
+  header.className = "header";
+  header.append(
+    el(
+      "a",
+      { class: "back", href: "#/", "aria-label": strings.allRegimens },
+      icon.back(),
+    ),
+    el("h1", { class: "header-title" }, strings.notInVersion),
+  );
+  app.append(
     el(
       "p",
       { class: "lede" },
-      id
-        ? `${id.toUpperCase()} is not in Phase 1. No dose is calculated.`
-        : "That page is not in this checker. No dose is calculated.",
+      id ? missingNamed(id) : strings.missingGeneric,
     ),
   );
-}
-
-function drugToggles(regimen) {
-  const rows = [];
-  if (regimen.paclitaxelMgPerM2 != null) rows.push(["paclitaxel", "Paclitaxel"]);
-  if (regimen.gemcitabineMgPerM2 != null) rows.push(["gemcitabine", "Gemcitabine"]);
-  rows.push(["carboplatin", "Carboplatin"]);
-  return rows;
+  dock.append(tabBar("home"));
 }
 
 function renderRegimen(id) {
   const regimen = REGIMENS[id];
-  const state = session[id];
-  const root = el("div", {});
-  root.append(
-    el("a", { class: "back no-print", href: "#/" }, "All regimens"),
-    el("p", { class: "kicker" }, `${regimen.code} · ${regimen.source}`),
-    el("h1", {}, regimen.title),
-    el("p", { class: "subhead" }, regimen.indication),
-    el("p", { class: "stamp" }, SPEC.versionStamp),
-  );
-
-  for (const note of regimen.notes) root.append(el("p", { class: "note", style: null }, note));
-  const formGaps = OPEN_ITEMS.filter((item) => item.where === id);
-  if (formGaps.length) {
-    const gaps = el("div", { class: "block-list no-print" });
-    for (const item of formGaps) gaps.append(el("p", { class: "gap" }, item.text));
-    root.append(gaps);
-  }
-
-  const form = el("form", { class: "card no-print", autocomplete: "off", novalidate: "true" });
-  const fields = el("div", { class: "stack" });
-  const errors = el("div", { id: "errors" });
-  fields.append(errors);
-  fields.append(
-    field({
-      id: "height",
-      label: "Height (cm)",
-      hint: "Enter centimetres, not metres. 160 cm is entered as 160. The forms often label this line in metres.",
-      value: state.heightCm,
-      onInput: (event) => {
-        state.heightCm = event.target.value;
-        clearResults();
-      },
-    }),
-    field({
-      id: "weight",
-      label: "Weight (kg)",
-      hint: "Actual body weight. It is used for BSA and for creatinine clearance.",
-      value: state.weightKg,
-      onInput: (event) => {
-        state.weightKg = event.target.value;
-        clearResults();
-      },
-    }),
-    field({
-      id: "age",
-      label: "Age (years)",
-      hint: "Used only for creatinine clearance.",
-      value: state.ageYears,
-      onInput: (event) => {
-        state.ageYears = event.target.value;
-        clearResults();
-      },
-    }),
-    field({
-      id: "creatinine",
-      label: "Serum creatinine (µmol/L)",
-      hint: "The forms print mmol/dl. Enter the laboratory value in µmol/L.",
-      value: state.creatinineUmolL,
-      onInput: (event) => {
-        state.creatinineUmolL = event.target.value;
-        clearResults();
-      },
-    }),
-  );
-
-  const aucBlock = el("div", { class: "stack" });
-  aucBlock.append(
-    el("span", { class: "field" }, "Carboplatin AUC"),
+  header.className = "header";
+  header.append(
+    el("a", { class: "back no-print", href: "#/", "aria-label": strings.allRegimens }, icon.back()),
     el(
-      "span",
-      { class: "hint" },
-      `Printed on this form: ${regimen.printedAuc}. That range is reference only. ${regimen.defaultAuc} is selected unless you choose another whole number from 1 to 7.`,
+      "div",
+      { class: "header-text" },
+      el("h1", { class: "header-title" }, regimen.title),
     ),
   );
-  const aucGroup = el("div", {
-    class: "auc",
-    role: "radiogroup",
-    "aria-label": "Carboplatin AUC",
+
+  const subtabs = el("div", { class: "subtabs no-print", role: "tablist" });
+  for (const [key, label] of [
+    ["calculator", strings.subCalculator],
+    ["working", strings.subWorking],
+    ["notes", strings.subNotes],
+  ]) {
+    subtabs.append(
+      el(
+        "button",
+        {
+          type: "button",
+          role: "tab",
+          "data-panel": key,
+          "aria-selected": panel[id] === key ? "true" : "false",
+          onClick: () => selectPanel(id, key),
+        },
+        label,
+      ),
+    );
+  }
+
+  const calculator = el("div", {
+    id: "panel-calculator",
+    class: panel[id] === "calculator" ? "" : "is-hidden",
   });
+  calculator.append(el("p", { class: "subhead" }, regimen.indication), el("p", { class: "stamp" }, stampLine()));
+  for (const note of regimen.notes) calculator.append(el("p", { class: "note panel-block" }, note));
+  const formGaps = OPEN_ITEMS.filter((item) => item.where === id);
+  if (formGaps.length) {
+    const gaps = el("div", { class: "stack" });
+    for (const item of formGaps) gaps.append(el("p", { class: "gap" }, item.text));
+    calculator.append(gaps);
+  }
+  calculator.append(instructionsBox(id, regimen));
+  calculator.append(el("div", { class: "alerts", id: "alerts" }));
+  calculator.append(fieldsBlock(id, regimen));
+  const onForm = referenceBlock(regimen);
+  if (onForm) calculator.append(onForm);
+
+  const working = el("div", {
+    id: "panel-working",
+    class: panel[id] === "working" ? "" : "is-hidden",
+  });
+  const notes = el("div", {
+    id: "panel-notes",
+    class: panel[id] === "notes" ? "" : "is-hidden",
+  });
+  const refs = referenceBlock(regimen);
+  if (refs) notes.append(refs);
+  notes.append(footer());
+
+  app.append(subtabs, calculator, working, notes);
+  dock.append(resultBar(id));
+  paintOutcome(id);
+}
+
+function instructionsBox(id, regimen) {
+  const open = instructionsOpen[id];
+  const body = el(
+    "div",
+    { class: open ? "instructions-body" : "instructions-body is-hidden", id: "instructions-body" },
+    el("p", {}, aucHintFor(id)),
+  );
+  const toggle = el(
+    "button",
+    {
+      type: "button",
+      class: "instructions-toggle",
+      "aria-expanded": open ? "true" : "false",
+      "aria-controls": "instructions-body",
+      onClick: () => {
+        instructionsOpen[id] = !instructionsOpen[id];
+        body.classList.toggle("is-hidden", !instructionsOpen[id]);
+        toggle.setAttribute("aria-expanded", instructionsOpen[id] ? "true" : "false");
+      },
+    },
+    strings.instructions,
+  );
+  return el("div", { class: "instructions" }, toggle, body);
+}
+
+function fieldsBlock(id, regimen) {
+  const state = session[id];
+  const form = el("form", { class: "stack", autocomplete: "off", novalidate: "true" });
+  form.addEventListener("submit", (event) => event.preventDefault());
+  form.append(
+    textField(id, "height", strings.labelHeight, strings.unitCm, strings.placeholderHeight, state.heightCm, (value) => {
+      state.heightCm = value;
+    }),
+    textField(id, "weight", strings.labelWeight, strings.unitKg, strings.placeholderWeight, state.weightKg, (value) => {
+      state.weightKg = value;
+    }),
+    textField(id, "age", strings.labelAge, strings.unitYears, strings.placeholderAge, state.ageYears, (value) => {
+      state.ageYears = value;
+    }),
+    textField(
+      id,
+      "creatinine",
+      strings.labelCreatinine,
+      strings.unitUmol,
+      strings.placeholderCreatinine,
+      state.creatinineUmolL,
+      (value) => {
+        state.creatinineUmolL = value;
+      },
+    ),
+  );
+
+  const aucBlock = el("div", {});
+  aucBlock.append(
+    el("span", { class: "field-label", id: "auc-label" }, strings.labelAuc),
+    el("span", { class: "hint" }, aucHintFor(id)),
+  );
+  const aucGroup = el("div", { class: "auc", role: "radiogroup", "aria-labelledby": "auc-label" });
   for (let auc = CONSTANTS.aucMin; auc <= CONSTANTS.aucMax; auc += 1) {
     const selected = state.auc === auc;
     aucGroup.append(
@@ -357,153 +500,147 @@ function renderRegimen(id) {
     );
   }
   aucBlock.append(aucGroup);
-  const aucNote = el("div", { id: "auc-range-note" });
-  const openingWarning = aucRangeWarning(id, state.auc);
-  if (openingWarning) aucNote.append(el("p", { class: "range-warn", role: "status" }, openingWarning));
-  aucBlock.append(aucNote);
-  fields.append(aucBlock);
+  form.append(aucBlock);
 
   const reduction = el("div", { class: "stack" });
   reduction.append(
-    el("span", { class: "field" }, "20% dose reduction"),
-    el("span", { class: "hint" }, "Off unless you switch it on."),
+    el("span", { class: "field-label" }, strings.reductionTitle),
+    el("span", { class: "hint" }, strings.reductionOff),
     el("p", { class: "note" }, REDUCTION_ORDER_NOTE),
   );
   for (const [key, label] of drugToggles(regimen)) {
     const input = el("input", { type: "checkbox", checked: state.reduce[key] === true });
     input.addEventListener("change", () => {
       state.reduce[key] = input.checked === true;
-      clearResults();
+      paintOutcome(id);
     });
-    reduction.append(el("label", { class: "switch" }, input, `${label}, 20%`));
+    reduction.append(el("label", { class: "switch" }, input, drugToggleLabel(label)));
   }
-  fields.append(reduction);
-
-  fields.append(
-    el(
-      "p",
-      { class: "hint" },
-      "Accepted window (D26): height 100–220 cm, weight 25–200 kg, age 18–139 years, creatinine 20–1000 µmol/L. Outside that window, no dose is calculated.",
-    ),
-  );
-  fields.append(
-    el(
-      "div",
-      { class: "button-row" },
-      el("button", { class: "primary", type: "submit" }, "Calculate doses"),
-      el(
-        "button",
-        {
-          class: "secondary",
-          type: "button",
-          onClick: () => {
-            session[id] = blankInputs(id);
-            render({ focus: "height" });
-          },
-        },
-        "Clear",
-      ),
-    ),
-  );
-  form.append(fields);
-  form.addEventListener("submit", (event) => {
-    event.preventDefault();
-    showResult(id);
-  });
-  root.append(form);
-
-  const reference = el("section", { class: "panel" });
-  reference.append(el("h2", {}, "Reference only"));
-  reference.append(
-    el(
-      "p",
-      { class: "hint" },
-      "These lines are copied from the form. They are not used in the dose.",
-    ),
-  );
-  const refList = el("ul", { class: "ref-list" });
-  for (const line of regimen.reference) refList.append(el("li", {}, line));
-  reference.append(refList);
-  reference.append(
-    el(
-      "p",
-      { class: "gap", style: null },
-      OPEN_ITEMS.find((item) => item.id === "supportive-care").text,
-    ),
-  );
-  root.append(reference);
-  root.append(el("div", { id: "results" }));
-  return root;
+  form.append(reduction);
+  return form;
 }
 
-function field({ id, label, hint, value, onInput }) {
+function textField(regimenId, fieldId, label, unit, placeholder, value, assign) {
+  const order = ["height", "weight", "age", "creatinine"];
+  const isLast = fieldId === "creatinine";
+  const input = el("input", {
+    id: fieldId,
+    type: "text",
+    inputmode: "decimal",
+    enterkeyhint: isLast ? "done" : "next",
+    autocomplete: "off",
+    autocapitalize: "off",
+    spellcheck: "false",
+    placeholder,
+    value,
+  });
+  input.addEventListener("input", () => {
+    assign(input.value);
+    paintOutcome(regimenId);
+    keepFieldVisible(input);
+  });
+  input.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter") return;
+    event.preventDefault();
+    const nextId = order[order.indexOf(fieldId) + 1];
+    if (nextId) document.getElementById(nextId)?.focus();
+    else input.blur();
+  });
+  input.addEventListener("focus", () => {
+    keepFieldVisible(input);
+  });
   return el(
     "label",
-    { class: "field", for: id },
-    label,
-    el("span", { class: "hint" }, hint),
-    el("input", {
-      id,
-      type: "text",
-      inputmode: "decimal",
-      autocomplete: "off",
-      autocapitalize: "off",
-      spellcheck: "false",
-      value,
-      onInput,
-    }),
+    { class: "md-field", for: fieldId },
+    el("span", { class: "md-label" }, label),
+    el("span", { class: "md-control" }, input, el("span", { class: "md-unit" }, unit)),
   );
 }
 
-function refreshAucNote(id) {
-  const note = document.querySelector("#auc-range-note");
-  if (!note) return;
-  const warning = aucRangeWarning(id, session[id].auc);
-  note.replaceChildren();
-  if (warning) note.append(el("p", { class: "range-warn", role: "status" }, warning));
+function drugToggles(regimen) {
+  const rows = [];
+  if (regimen.paclitaxelMgPerM2 != null) rows.push(["paclitaxel", strings.drugPaclitaxel]);
+  if (regimen.gemcitabineMgPerM2 != null) rows.push(["gemcitabine", strings.drugGemcitabine]);
+  rows.push(["carboplatin", strings.drugCarboplatin]);
+  return rows;
+}
+
+function selectPanel(id, key) {
+  panel[id] = key;
+  for (const name of ["calculator", "working", "notes"]) {
+    document.querySelector(`#panel-${name}`)?.classList.toggle("is-hidden", name !== key);
+    const tab = app.querySelector(`[data-panel="${name}"]`);
+    if (tab) tab.setAttribute("aria-selected", name === key ? "true" : "false");
+  }
 }
 
 function setAuc(id, auc) {
   session[id].auc = auc;
-  const group = app.querySelector(".auc");
-  if (!group) return;
-  const buttons = [...group.querySelectorAll("button")];
+  const buttons = [...app.querySelectorAll(".auc button")];
   buttons.forEach((button, index) => {
-    const value = index + 1;
-    const selected = value === auc;
+    const selected = index + 1 === auc;
     button.setAttribute("aria-checked", selected ? "true" : "false");
     button.tabIndex = selected ? 0 : -1;
   });
-  clearResults();
-  refreshAucNote(id);
+  paintOutcome(id);
 }
 
 function onAucKey(id, auc, event) {
-  if (event.key !== "ArrowRight" && event.key !== "ArrowLeft" && event.key !== "ArrowDown" && event.key !== "ArrowUp") {
-    return;
-  }
+  if (!["ArrowRight", "ArrowLeft", "ArrowDown", "ArrowUp"].includes(event.key)) return;
   event.preventDefault();
   const direction = event.key === "ArrowRight" || event.key === "ArrowDown" ? 1 : -1;
   let next = auc + direction;
   if (next > CONSTANTS.aucMax) next = CONSTANTS.aucMin;
   if (next < CONSTANTS.aucMin) next = CONSTANTS.aucMax;
   setAuc(id, next);
-  const buttons = [...app.querySelectorAll(".auc button")];
-  buttons[next - 1]?.focus();
+  app.querySelectorAll(".auc button")[next - 1]?.focus();
 }
 
-function clearResults() {
-  const slot = document.querySelector("#results");
-  const errors = document.querySelector("#errors");
-  if (slot) slot.replaceChildren();
-  if (errors) errors.replaceChildren();
-  for (const input of app.querySelectorAll("input[aria-invalid]")) {
-    input.removeAttribute("aria-invalid");
-  }
+function fieldsReady(state) {
+  return [state.heightCm, state.weightKg, state.ageYears, state.creatinineUmolL].every((value) => String(value).trim() !== "");
 }
 
-function showResult(id) {
+function newPatient(id) {
+  session[id] = blankInputs(id);
+  render();
+  document.getElementById("height")?.focus();
+}
+
+function resultBar(id) {
+  return el(
+    "div",
+    { class: "resultbar" },
+    el(
+      "div",
+      { class: "result-scroll", role: "status", "aria-live": "polite" },
+      el("div", { class: "result-label" }, strings.resultLabel),
+      el("div", { class: "result-body", id: "result-body" }, strings.resultPrompt),
+    ),
+    el(
+      "button",
+      { type: "button", class: "new-patient", onClick: () => newPatient(id) },
+      strings.newPatient,
+    ),
+  );
+}
+
+function paintOutcome(id) {
   const state = session[id];
+  const alerts = document.querySelector("#alerts");
+  const working = document.querySelector("#panel-working");
+  const body = document.querySelector("#result-body");
+  if (!alerts || !working || !body) return;
+
+  for (const input of app.querySelectorAll("input[aria-invalid]")) input.removeAttribute("aria-invalid");
+
+  if (!fieldsReady(state)) {
+    alerts.replaceChildren();
+    working.replaceChildren(el("p", { class: "empty" }, strings.workingEmpty));
+    body.replaceChildren(strings.resultPrompt);
+    syncDockPadding();
+    return;
+  }
+
   const result = checkDose(id, {
     heightCm: state.heightCm,
     weightKg: state.weightKg,
@@ -512,95 +649,144 @@ function showResult(id) {
     auc: state.auc,
     reduce: { ...state.reduce },
   });
-  const errors = document.querySelector("#errors");
-  const slot = document.querySelector("#results");
-  errors.replaceChildren();
-  slot.replaceChildren();
-  for (const input of app.querySelectorAll("input[aria-invalid]")) input.removeAttribute("aria-invalid");
 
   if (!result.ok) {
     const list = el("ul", { class: "errors", role: "alert" });
-    const fieldIds = {
-      heightCm: "height",
-      weightKg: "weight",
-      ageYears: "age",
-      creatinineUmolL: "creatinine",
-    };
+    const fieldIds = { heightCm: "height", weightKg: "weight", ageYears: "age", creatinineUmolL: "creatinine" };
     for (const error of result.errors) {
       list.append(el("li", {}, error.message));
       const field = fieldIds[error.field];
       if (field) document.getElementById(field)?.setAttribute("aria-invalid", "true");
     }
-    errors.append(list);
-    list.tabIndex = -1;
-    list.focus({ preventScroll: true });
-    errors.scrollIntoView({ block: "start" });
+    alerts.replaceChildren(list);
+    working.replaceChildren(el("p", { class: "empty" }, strings.workingEmpty));
+    body.replaceChildren(strings.checkFields);
+    syncDockPadding();
+    reveal(list);
     return;
   }
 
-  slot.append(renderResult(result));
-  slot.scrollIntoView({ behavior: "smooth", block: "start" });
+  const warnings = el("div", {});
+  if (result.aucRangeWarning) {
+    warnings.append(el("p", { class: "range-warn", role: "status" }, formatWorkingStep(result.aucRangeWarning)));
+  }
+  if (result.ageCheckWarning) {
+    warnings.append(el("p", { class: "range-warn", role: "status" }, formatWorkingStep(result.ageCheckWarning)));
+  }
+  alerts.replaceChildren(...warnings.childNodes);
+  working.replaceChildren(renderResult(result));
+  body.replaceChildren(...resultDoseNodes(result));
+  if (result.drugs.some((item) => item.reductionApplied && item.calculated)) {
+    body.append(el("div", { class: "result-note" }, strings.reductionTitle));
+  }
+  syncDockPadding();
+}
+
+function resultDoseNodes(result) {
+  const calculated = result.drugs.filter((item) => item.calculated);
+  const nodes = [];
+  calculated.forEach((item, index) => {
+    const meta = el("span", { class: "result-meta" }, el("span", { class: "result-name" }, item.name));
+    const schedule = scheduleLabel(item.days);
+    if (schedule) meta.append(el("span", { class: "result-days" }, schedule));
+    nodes.push(el("div", { class: "result-line" }, meta, el("span", { class: "result-mg" }, doseMg(item.finalDoseMg))));
+    const next = calculated[index + 1];
+    const beforeCarboplatin = !next || next.id === "carboplatin";
+    const bsaNote = capNoteText(result.bsa.warning);
+    if (item.id !== "carboplatin" && beforeCarboplatin && bsaNote) {
+      nodes.push(el("p", { class: "result-cap", role: "status" }, bsaNote));
+    }
+    const carboNote = capNoteText(item.capWarning);
+    if (carboNote) nodes.push(el("p", { class: "result-cap", role: "status" }, carboNote));
+  });
+  return nodes;
+}
+
+function reveal(node) {
+  keepFieldVisible(node);
+}
+
+function keepFieldVisible(node) {
+  syncDockPadding();
+  node.scrollIntoView({ block: "nearest" });
+}
+
+let dockObserver = null;
+
+function syncDockPadding() {
+  const column = document.querySelector(".column");
+  const dockEl = document.querySelector("#dock");
+  if (!column || !dockEl) return;
+  const gap = Math.ceil(dockEl.getBoundingClientRect().height) + 12;
+  column.style.paddingBottom = `${gap}px`;
+  for (const input of document.querySelectorAll(".md-control input")) {
+    input.style.scrollMarginTop = "8rem";
+    input.style.scrollMarginBottom = `${gap}px`;
+  }
+  if (typeof ResizeObserver === "undefined") return;
+  if (dockObserver) dockObserver.disconnect();
+  dockObserver = new ResizeObserver(() => {
+    const next = Math.ceil(dockEl.getBoundingClientRect().height) + 12;
+    column.style.paddingBottom = `${next}px`;
+    for (const input of document.querySelectorAll(".md-control input")) {
+      input.style.scrollMarginBottom = `${next}px`;
+    }
+  });
+  dockObserver.observe(dockEl);
+}
+
+function scheduleLabel(days) {
+  if (!days || days === "Day 1" || days === "Day 8") return "";
+  return days;
+}
+
+function referenceBlock(regimen) {
+  if (!regimen.reference.length) return null;
+  const reference = el("section", { class: "stack" });
+  for (const line of regimen.reference) reference.append(el("p", { class: "hint ref-line" }, line));
+  return reference;
 }
 
 function renderResult(result) {
   const root = el("div", {});
-  root.append(el("h2", { class: "panel" }, "Result for checking"));
-
+  root.append(el("h2", {}, strings.resultTitle));
   const facts = el("dl", { class: "facts" });
   const rows = [
-    ["Height", `${result.inputs.heightCm} cm`],
-    ["Weight", `${result.inputs.weightKg} kg, actual`],
-    ["Age", `${result.inputs.ageYears} years`],
-    ["Creatinine", `${result.inputs.creatinineUmolL} µmol/L`],
-    ["AUC used", `${result.inputs.auc}`],
-    ["Printed AUC", `${result.regimen.printedAuc}, reference only`],
+    [strings.factHeight, heightFact(result.inputs.heightCm)],
+    [strings.factWeight, weightFact(result.inputs.weightKg)],
+    [strings.factAge, ageFact(result.inputs.ageYears)],
+    [strings.factCreatinine, creatinineFact(result.inputs.creatinineUmolL)],
+    [strings.factAuc, String(result.inputs.auc)],
   ];
-  for (const [term, detail] of rows) {
-    facts.append(el("dt", {}, term), el("dd", {}, detail));
-  }
+  for (const [term, detail] of rows) facts.append(el("dt", {}, term), el("dd", {}, detail));
   root.append(facts);
-  if (result.aucRangeWarning) {
-    root.append(el("p", { class: "range-warn", role: "status" }, result.aucRangeWarning));
-  }
-  if (result.ageCheckWarning) {
-    root.append(el("p", { class: "range-warn", role: "status" }, result.ageCheckWarning));
-  }
-
-  root.append(sectionFromSteps("Body surface area", result.bsa.steps, result.bsa.used, "m² used"));
-  const clearance = sectionFromSteps("Creatinine clearance", result.crcl.steps, result.crcl.display, "mL/min");
-  if (result.crcl.zeroNote) clearance.append(el("p", { class: "warn", role: "alert" }, result.crcl.zeroNote));
+  if (result.aucRangeWarning) root.append(el("p", { class: "range-warn panel-block" }, result.aucRangeWarning));
+  if (result.ageCheckWarning) root.append(el("p", { class: "range-warn panel-block" }, result.ageCheckWarning));
+  root.append(sectionFromSteps(strings.bsaTitle, result.bsa.steps, result.bsa.used, strings.bsaUnit));
+  const clearance = sectionFromSteps(strings.crclTitle, result.crcl.steps, result.crcl.display, strings.crclUnit);
+  if (result.crcl.zeroNote) clearance.append(el("p", { class: "warn panel-block", role: "alert" }, result.crcl.zeroNote));
   root.append(clearance);
-
-  root.append(el("h2", { class: "panel" }, "Doses"));
+  root.append(el("h2", {}, strings.dosesTitle));
   const table = el("table", { class: "doses" });
   table.append(
     el(
       "thead",
       {},
-      el(
-        "tr",
-        {},
-        el("th", {}, "Drug"),
-        el("th", {}, "Basis"),
-        el("th", { class: "num" }, "Final"),
-      ),
+      el("tr", {}, el("th", {}, strings.colDrug), el("th", {}, strings.colBasis), el("th", { class: "num" }, strings.colFinal)),
     ),
   );
-  for (const item of result.drugs) table.append(drugRows(item));
+  for (const item of calculatedDrugs(result.drugs)) table.append(drugRows(item));
   root.append(table);
-
   if (result.ruleNotConfirmed.length) {
-    const gaps = el("div", { class: "block-list panel" });
-    gaps.append(el("h2", {}, "Rule not confirmed"));
-    for (const note of result.ruleNotConfirmed) gaps.append(el("p", { class: "gap" }, note));
+    const gaps = el("div", {});
+    for (const note of result.ruleNotConfirmed) gaps.append(el("p", { class: "gap panel-block" }, note));
     root.append(gaps);
   }
-
   root.append(
     el(
       "div",
-      { class: "button-row no-print" },
-      el("button", { class: "secondary", type: "button", onClick: () => window.print() }, "Print this check"),
+      { class: "stack no-print" },
+      el("button", { class: "text-button", type: "button", onClick: () => window.print() }, strings.print),
     ),
   );
   root.append(footer(result));
@@ -608,11 +794,8 @@ function renderResult(result) {
 }
 
 function sectionFromSteps(title, steps, figure, unit) {
-  const section = el("section", { class: "panel" });
-  section.append(
-    el("h2", {}, title),
-    el("p", { class: "expression" }, el("strong", {}, figure), ` ${unit}`),
-  );
+  const section = el("section", {});
+  section.append(el("h2", {}, title), el("p", { class: "expression" }, el("strong", {}, figure), ` ${unit}`));
   section.append(stepsBlock(steps));
   return section;
 }
@@ -624,15 +807,23 @@ function stepsBlock(steps) {
     const isWarning = /capped at/i.test(step);
     const isGap = step.startsWith("Rule not confirmed") || step.includes("0.00 m²");
     if (isWarning || isGap) {
+      const shown = isWarning ? capNoteText(step) : formatWorkingStep(step);
+      if (!shown) continue;
       list = null;
-      wrap.append(el("p", { class: isWarning ? "warn" : "gap", role: isWarning ? "alert" : "note" }, step));
+      wrap.append(
+        el(
+          "p",
+          { class: isWarning ? "warn panel-block" : "gap panel-block", role: isWarning ? "alert" : "note" },
+          shown,
+        ),
+      );
       continue;
     }
     if (!list) {
       list = el("ul", { class: "steps" });
       wrap.append(list);
     }
-    list.append(el("li", {}, step));
+    list.append(el("li", {}, formatWorkingStep(step)));
   }
   return wrap;
 }
@@ -640,27 +831,24 @@ function stepsBlock(steps) {
 function drugRows(item) {
   const body = el("tbody", {});
   const finalCell = item.calculated
-    ? el("td", { class: "num" }, `${item.finalDoseMg} mg`)
-    : el("td", { class: "unconfirmed" }, "No dose");
+    ? el("td", { class: "num" }, doseMg(item.finalDoseMg))
+    : el("td", { class: "unconfirmed" });
+  const schedule = scheduleLabel(item.days);
+  const basisCell = el("td", {}, el("div", {}, item.basis));
+  if (schedule) basisCell.append(el("div", { class: "sub" }, schedule));
   body.append(
     el(
       "tr",
       {},
       el("th", { scope: "row" }, item.name),
-      el("td", {}, el("div", {}, item.basis), el("div", { class: "sub" }, item.days)),
+      basisCell,
       finalCell,
     ),
   );
   const working = el("td", { colspan: "3" });
   working.append(stepsBlock(item.steps));
   if (item.reductionApplied && item.calculated) {
-    working.append(
-      el(
-        "p",
-        {},
-        `Full dose ${item.fullDoseMg} mg. 20% dose reduction applied. Final dose for checking: ${item.finalDoseMg} mg.`,
-      ),
-    );
+    working.append(el("p", { class: "panel-block" }, reductionAppliedLine(item.fullDoseMg, item.finalDoseMg)));
   }
   body.append(el("tr", { class: "working" }, working));
   return body;
@@ -668,23 +856,49 @@ function drugRows(item) {
 
 function footer(result) {
   const block = el("footer", { class: "footer" });
-  if (result) block.append(el("p", {}, result.regimen.sourceDetail));
-  block.append(
-    el("p", {}, `${SPEC.appName} ${SPEC.appVersion} · ${SPEC.phase} · ${SPEC.versionStamp}`),
-    el(
-      "p",
-      { class: "repeat" },
-      "For checking only – verify against the HPP/HSB protocol. Not for prescribing.",
-    ),
-  );
+  if (result?.regimen.sourceDetail) block.append(el("p", {}, result.regimen.sourceDetail));
+  block.append(el("p", {}, footerMeta()));
   return block;
 }
+
+const banner = document.querySelector("#banner");
+if (banner) banner.textContent = strings.banner;
 
 window.addEventListener("hashchange", () => render());
 render();
 
+function showUpdateBanner(registration) {
+  if (document.getElementById("update-banner")) return;
+  const button = el("button", { id: "update-banner", class: "update-banner", type: "button" }, strings.updateBanner);
+  button.addEventListener("click", () => {
+    window.dispatchEvent(new Event("dose-check-update"));
+    registration.waiting?.postMessage("skip-waiting");
+  });
+  document.querySelector(".banner")?.insertAdjacentElement("afterend", button);
+}
+
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./sw.js").catch(() => {});
+    navigator.serviceWorker
+      .register("./sw.js")
+      .then((registration) => {
+        if (registration.waiting && navigator.serviceWorker.controller) showUpdateBanner(registration);
+        registration.addEventListener("updatefound", () => {
+          const worker = registration.installing;
+          worker?.addEventListener("statechange", () => {
+            if (worker.state === "installed" && navigator.serviceWorker.controller) showUpdateBanner(registration);
+          });
+        });
+      })
+      .catch(() => {});
+    let reloadOnControllerChange = false;
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (!reloadOnControllerChange) return;
+      reloadOnControllerChange = false;
+      window.location.reload();
+    });
+    window.addEventListener("dose-check-update", () => {
+      reloadOnControllerChange = true;
+    });
   });
 }

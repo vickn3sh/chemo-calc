@@ -22,7 +22,8 @@ import {
   roundHalfUpDecimal,
 } from "../js/engine.js";
 
-const banner = "For checking only – verify against the HPP/HSB protocol. Not for prescribing.";
+const banner =
+  "Not for prescription. For counter-checking calculations. Verify against the current HPP protocol.";
 
 function dose(regimen, overrides = {}) {
   const input = {
@@ -59,9 +60,9 @@ describe("constants and traceability", () => {
     assert.equal(CONSTANTS.heightMaxCm, 220);
     assert.equal(CONSTANTS.weightMinKg, 25);
     assert.equal(CONSTANTS.weightMaxKg, 200);
-    assert.equal(CONSTANTS.ageMinYears, 18);
+    assert.equal(CONSTANTS.ageMinYears, 12);
     assert.equal(CONSTANTS.ageMaxYears, 139);
-    assert.equal(CONSTANTS.creatinineMinUmolL, 20);
+    assert.equal(CONSTANTS.creatinineMinUmolL, 10);
     assert.equal(CONSTANTS.creatinineMaxUmolL, 1000);
   });
 
@@ -81,7 +82,7 @@ describe("constants and traceability", () => {
     assert.equal(REGIMENS.F06.carboplatinDays, "Day 1");
     assert.equal(REGIMENS.F15.gemcitabineMgPerM2, 1000);
     assert.equal(REGIMENS.F15.paclitaxelMgPerM2, null);
-    assert.equal(REGIMENS.F15.printedAuc, "AUC 4 on Day 1");
+    assert.equal(REGIMENS.F15.printedAuc, "AUC 4");
     assert.equal(REGIMENS.F15.printedAucLow, 4);
     assert.equal(REGIMENS.F15.printedAucHigh, 4);
     assert.equal(REGIMENS.F15.defaultAuc, 4);
@@ -161,8 +162,8 @@ describe("worked example A — 160 cm, 60 kg, age 60, creatinine 80, AUC 5", () 
     assert.equal(result.bsa.used, "1.63");
     assert.equal(result.bsa.capApplied, false);
     assert.equal(result.bsa.warning, null);
-    assert.equal(result.crcl.display, "62.962963");
-    assert.deepEqual(result.crcl.exact, { num: "1700", den: "27" });
+    assert.equal(result.crcl.display, "63.0");
+    assert.deepEqual(result.crcl.exact, { num: "63", den: "1" });
     assert.equal(result.crcl.capApplied, false);
     const paclitaxel = drug(result, "paclitaxel");
     assert.equal(paclitaxel.finalDoseMg, 285);
@@ -173,7 +174,7 @@ describe("worked example A — 160 cm, 60 kg, age 60, creatinine 80, AUC 5", () 
     const carboplatin = drug(result, "carboplatin");
     assert.equal(carboplatin.finalDoseMg, 440);
     assert.equal(carboplatin.capWarning, null);
-    assert.deepEqual(carboplatin.exact.calvert, { num: "11875", den: "27" });
+    assert.deepEqual(carboplatin.exact.calvert, { num: "440", den: "1" });
     assert.equal(result.inputs.auc, 5);
     assert.equal(result.regimen.printedAuc, "AUC 5–7");
     assert.equal(result.versionStamp, "Outline v0.3, 10 Dec 2026");
@@ -187,13 +188,13 @@ describe("worked example A — 160 cm, 60 kg, age 60, creatinine 80, AUC 5", () 
     assert.equal(gemcitabine.finalDoseMg, 1630);
     assert.equal(gemcitabine.basis, "1000 mg/m²");
     assert.equal(gemcitabine.days, "Day 1");
-    assert.ok(gemcitabine.steps.some((step) => step.includes("D19")));
+    assert.ok(gemcitabine.steps.some((step) => step.includes("not adjusted based on blood counts")));
     const day8 = drug(result, "gemcitabine-day8");
     assert.equal(day8.calculated, false);
     assert.equal(day8.finalDoseMg, null);
-    assert.match(day8.ruleNotes[0], /Rule not confirmed/);
-    assert.match(day8.ruleNotes[0], /Day 8/);
-    assert.ok(result.ruleNotConfirmed.some((note) => note.includes("left margin")));
+    assert.equal(day8.basis, "1000 mg/m² on Day 1 and Day 8");
+    assert.equal(day8.ruleNotes.length, 0);
+    assert.equal(result.ruleNotConfirmed.some((note) => note.includes("left margin")), false);
     assert.equal(drug(result, "carboplatin").finalDoseMg, 440);
     assert.equal(result.drugs.some((item) => item.id === "paclitaxel"), false);
   });
@@ -202,17 +203,18 @@ describe("worked example A — 160 cm, 60 kg, age 60, creatinine 80, AUC 5", () 
     const result = dose("F06");
     // The superseded F06 formula gives 1.04 × 80 × 60 / 80 = 62.4,
     // then 5 × (25 + 62.4) = 436.2 → 436 mg. This checker must not do that.
-    assert.equal(result.crcl.exact.num, "1700");
-    assert.notEqual(result.crcl.display, "62.400000");
+    assert.equal(result.crcl.display, "63.0");
+    assert.equal(result.crcl.exact.num, "63");
+    assert.notEqual(result.crcl.display, "62.4");
     const paclitaxel = drug(result, "paclitaxel");
     assert.equal(paclitaxel.finalDoseMg, 130);
     assert.equal(paclitaxel.fullUnrounded, "130.40");
     assert.equal(paclitaxel.days, "Days 1, 8 and 15");
     assert.equal(drug(result, "carboplatin").finalDoseMg, 440);
     assert.equal(drug(result, "carboplatin").days, "Day 1");
-    assert.ok(result.notes[0].includes("GlobalRPH"));
-    assert.ok(result.notes[0].includes("superseded"));
-    assert.ok(result.crcl.steps.some((step) => step.includes("1.04")));
+    assert.equal(result.notes[0], "This checker uses Calvert and the F08 clearance formula.");
+    assert.equal(result.crcl.steps.some((step) => step.includes("1.04")), false);
+    assert.ok(result.crcl.steps.some((step) => step === "Round to one decimal place"));
   });
 
   test("20% reduction is applied after the unrounded dose, then rounded", () => {
@@ -298,8 +300,8 @@ describe("BSA cap then round", () => {
     assert.match(result.bsa.warning, /Uncapped BSA: 2\.516611 m²/);
     assert.equal(drug(result, "paclitaxel").finalDoseMg, 350);
     // 0.85×(140−50)×120 / (0.81×60) = 9180 / 48.6 = 188.888… mL/min.
-    assert.equal(result.crcl.display, "188.888889");
-    assert.match(drug(result, "carboplatin").capWarning, /Uncapped dose: 1069\.444444 mg/);
+    assert.equal(result.crcl.display, "188.9");
+    assert.match(drug(result, "carboplatin").capWarning, /Uncapped dose: 1069\.500000 mg/);
     assert.match(drug(result, "carboplatin").capWarning, /Capped dose: 700 mg/);
     assert.equal(drug(result, "carboplatin").finalDoseMg, 700);
   });
@@ -320,9 +322,9 @@ describe("Calvert cap, AUC list, and reduction order", () => {
       auc: 5,
     });
     assert.equal(result.bsa.capApplied, false);
-    assert.equal(result.crcl.display, "146.913580");
+    assert.equal(result.crcl.display, "146.9");
     const carboplatin = drug(result, "carboplatin");
-    assert.match(carboplatin.capWarning, /Uncapped dose: 859\.567901 mg/);
+    assert.match(carboplatin.capWarning, /Uncapped dose: 859\.500000 mg/);
     assert.match(carboplatin.capWarning, /Capped dose: 700 mg/);
     assert.equal(carboplatin.finalDoseMg, 700);
     assert.equal(carboplatin.fullDoseMg, 700);
@@ -355,7 +357,7 @@ describe("Calvert cap, AUC list, and reduction order", () => {
     const carboplatin = drug(result, "carboplatin");
     assert.equal(carboplatin.capWarning, null);
     assert.equal(carboplatin.finalDoseMg, 688);
-    assert.match(carboplatin.steps[0], /687\.654321/);
+    assert.match(carboplatin.steps[0], /687\.600000/);
   });
 
   test("AUC 1 through 7 are accepted and the default example matches", () => {
@@ -372,9 +374,9 @@ describe("Calvert cap, AUC list, and reduction order", () => {
     // CrCl = 0.85×90×60 / (0.81×20) = 283.333333… mL/min. Not floored, not capped.
     // 5×(25+283.333333) = 1541.666667 → 700 mg.
     const low = dose("F08", { ageYears: "50", creatinineUmolL: "20" });
-    assert.equal(low.crcl.display, "283.333333");
+    assert.equal(low.crcl.display, "283.3");
     assert.equal(low.crcl.capApplied, false);
-    assert.match(drug(low, "carboplatin").capWarning, /Uncapped dose: 1541\.666667 mg/);
+    assert.match(drug(low, "carboplatin").capWarning, /Uncapped dose: 1541\.500000 mg/);
     assert.equal(drug(low, "carboplatin").finalDoseMg, 700);
 
     const under = dose("F08", { ageYears: "50", creatinineUmolL: "0.1" });
@@ -401,7 +403,7 @@ describe("rounding of final milligrams", () => {
   test("447.102 rounds down", () => {
     // Age 55, weight 65, creatinine 90. Calvert = 447.102195… → 447.
     const result = dose("F08", { weightKg: "65", ageYears: "55", creatinineUmolL: "90" });
-    assert.equal(result.crcl.display, "64.420439");
+    assert.equal(result.crcl.display, "64.4");
     assert.equal(drug(result, "carboplatin").finalDoseMg, 447);
   });
 
@@ -484,9 +486,9 @@ describe("both caps together", () => {
     assert.equal(result.bsa.rawDisplay, "2.312406");
     assert.equal(result.bsa.used, "2.00");
     assert.match(result.bsa.warning, /Uncapped BSA: 2\.312406 m²/);
-    assert.equal(result.crcl.display, "173.148148");
+    assert.equal(result.crcl.display, "173.1");
     assert.equal(drug(result, "paclitaxel").finalDoseMg, 350);
-    assert.match(drug(result, "carboplatin").capWarning, /Uncapped dose: 990\.740741 mg/);
+    assert.match(drug(result, "carboplatin").capWarning, /Uncapped dose: 990\.500000 mg/);
     assert.equal(drug(result, "carboplatin").finalDoseMg, 700);
 
     const weekly = dose("F06", {
@@ -584,12 +586,12 @@ describe("invalid inputs", () => {
     assert.equal(dose("F08", { heightCm: "+160" }).ok, true);
   });
 
-  test("age outside 18 to 139 years is refused and no dose is returned", () => {
-    for (const ageYears of ["17", "17.9", "139.1", "140", "145"]) {
+  test("age outside 12 to 139 years is refused and no dose is returned", () => {
+    for (const ageYears of ["11", "11.9", "139.1", "140", "145"]) {
       const result = dose("F08", { ageYears });
       assert.equal(result.ok, false, ageYears);
       assert.equal(result.drugs, undefined);
-      assert.equal(result.errors[0].message, "Age must be from 18 to 139 years.");
+      assert.equal(result.errors[0].message, "Age must be from 12 to 139 years.");
     }
     assert.equal(dose("F08", { ageYears: "18" }).ok, true);
     assert.equal(dose("F08", { ageYears: "90" }).ageCheckWarning, null);
@@ -634,7 +636,7 @@ describe("D25, D26 and D27", () => {
     assert.match(aucRangeWarning("F06", 3), /AUC 4–6/);
     assert.match(aucRangeWarning("F06", 7), /AUC 4–6/);
     assert.equal(aucRangeWarning("F15", 4), null);
-    assert.match(aucRangeWarning("F15", 5), /AUC 4 on Day 1/);
+    assert.match(aucRangeWarning("F15", 5), /AUC 4\)/);
   });
 
   test("an AUC outside the printed range still returns the dose", () => {
@@ -645,7 +647,7 @@ describe("D25, D26 and D27", () => {
 
     const f15 = dose("F15", { auc: 5 });
     assert.equal(f15.ok, true);
-    assert.match(f15.aucRangeWarning, /printed on F15 \(AUC 4 on Day 1\)/);
+    assert.match(f15.aucRangeWarning, /printed on F15 \(AUC 4\)/);
     assert.equal(drug(f15, "gemcitabine").finalDoseMg, 1630);
     assert.equal(drug(f15, "carboplatin").finalDoseMg, 440);
 
@@ -655,7 +657,8 @@ describe("D25, D26 and D27", () => {
   });
 
   test("the inclusive input window is accepted and the neighbours are refused", () => {
-    assert.equal(dose("F08", { heightCm: "100", weightKg: "25", ageYears: "18", creatinineUmolL: "20" }).ok, true);
+    assert.equal(dose("F08", { heightCm: "100", weightKg: "25", ageYears: "12", creatinineUmolL: "10" }).ok, true);
+    assert.equal(dose("F08", { ageYears: "18", creatinineUmolL: "20" }).ok, true);
     assert.equal(dose("F08", { heightCm: "220", weightKg: "200", ageYears: "139", creatinineUmolL: "1000" }).ok, true);
 
     assert.equal(dose("F08", { heightCm: "99.9" }).errors[0].message, "Height must be 100–220 cm.");
@@ -670,12 +673,13 @@ describe("D25, D26 and D27", () => {
 
     assert.equal(dose("F08", { weightKg: "24.9" }).errors[0].message, "Weight must be 25–200 kg.");
     assert.equal(dose("F08", { weightKg: "200.1" }).errors[0].message, "Weight must be 25–200 kg.");
+    assert.equal(dose("F08", { creatinineUmolL: "10" }).ok, true);
     assert.equal(
-      dose("F08", { creatinineUmolL: "19.9" }).errors[0].message,
-      "Creatinine looks like mg/dL; enter µmol/L. Creatinine must be 20–1000 µmol/L.",
+      dose("F08", { creatinineUmolL: "9.9" }).errors[0].message,
+      "Creatinine looks like mg/dL; enter µmol/L. Creatinine must be 10–1000 µmol/L.",
     );
     const highCreatinine = dose("F08", { creatinineUmolL: "1000.1" });
-    assert.equal(highCreatinine.errors[0].message, "Creatinine must be 20–1000 µmol/L.");
+    assert.equal(highCreatinine.errors[0].message, "Creatinine must be 10–1000 µmol/L.");
     assert.doesNotMatch(highCreatinine.errors[0].message, /mg\/dL/);
 
     const both = dose("F08", { heightCm: "1.65", creatinineUmolL: "0.8" });
@@ -687,18 +691,41 @@ describe("D25, D26 and D27", () => {
 describe("open items stay open", () => {
   test("the open-item list names each unresolved rule and does not invent one", () => {
     const ids = OPEN_ITEMS.map((item) => item.id);
-    assert.deepEqual(ids, [
-      "f15-sources",
-      "halfway",
-      "supportive-care",
-      "lab-row",
-      "crcl-rounding",
-    ]);
+    assert.deepEqual(ids, ["halfway", "lab-row"]);
     for (const item of OPEN_ITEMS) {
-      if (item.id === "input-limits" || item.id === "crcl-rounding") continue;
-      assert.match(item.text, /Rule not confirmed|not stated|No minimum/);
+      assert.match(item.text, /Rule not confirmed/);
     }
-    assert.match(OPEN_ITEMS.find((item) => item.id === "crcl-rounding").text, /not stated/);
-    assert.match(OPEN_ITEMS.find((item) => item.id === "supportive-care").text, /not listed/);
+  });
+});
+
+describe("D29, D30 and D31", () => {
+  test("age 12 to 17 is accepted with the adult-validation warning and a dose is returned", () => {
+    for (const ageYears of ["12", "15", "17", "17.9"]) {
+      const result = dose("F08", { ageYears });
+      assert.equal(result.ok, true, ageYears);
+      assert.equal(result.ageCheckWarning, "Check age: Cockcroft-Gault is validated in adults.");
+      assert.equal(typeof drug(result, "carboplatin").finalDoseMg, "number");
+    }
+    assert.equal(dose("F08", { ageYears: "18" }).ageCheckWarning, null);
+    assert.equal(dose("F08", { ageYears: "11.9" }).ok, false);
+  });
+
+  test("creatinine 10 is accepted and 9.9 is refused with the new window", () => {
+    assert.equal(dose("F08", { creatinineUmolL: "10" }).ok, true);
+    const below = dose("F08", { creatinineUmolL: "9.9" });
+    assert.equal(below.ok, false);
+    assert.equal(
+      below.errors[0].message,
+      "Creatinine looks like mg/dL; enter µmol/L. Creatinine must be 10–1000 µmol/L.",
+    );
+  });
+
+  test("CrCl rounds half up to one decimal and Calvert uses that value", () => {
+    const result = dose("F08");
+    assert.equal(result.crcl.display, "63.0");
+    assert.deepEqual(result.crcl.exact, { num: "63", den: "1" });
+    assert.equal(drug(result, "carboplatin").finalDoseMg, 440);
+    assert.ok(result.crcl.steps.includes("Round to one decimal place"));
+    assert.deepEqual(roundHalfUpDecimal(1005, 100, 1), { text: "10.1", scaled: "101", halfway: true });
   });
 });

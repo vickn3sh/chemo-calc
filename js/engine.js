@@ -36,7 +36,7 @@ export const SPEC = Object.freeze({
 
 /** Exact wording required on every screen. */
 export const BANNER =
-  "For checking only – verify against the HPP/HSB protocol. Not for prescribing.";
+  "Not for prescription. For counter-checking calculations. Verify against the current HPP protocol.";
 
 /**
  * Named clinical constants. Tests lock these so a dose cannot change silently.
@@ -68,9 +68,9 @@ export const CONSTANTS = Object.freeze({
   heightMaxCm: 220,
   weightMinKg: 25,
   weightMaxKg: 200,
-  ageMinYears: 18,
+  ageMinYears: 12,
   ageMaxYears: 139,
-  creatinineMinUmolL: 20,
+  creatinineMinUmolL: 10,
   creatinineMaxUmolL: 1000,
 });
 
@@ -82,11 +82,10 @@ export const REGIMENS = Object.freeze({
   F08: Object.freeze({
     id: "F08",
     code: "F08",
-    title: "Paclitaxel (3 hours) / Carboplatin",
+    title: "Paclitaxel / Carboplatin",
     indication: "Epithelial ovarian carcinoma",
     source: "F08 p.1",
-    sourceDetail:
-      "F08 p.1 — Epithelial ovarian carcinoma, Paclitaxel (3 hours) / Carboplatin regimen, Gynaecology Oncology Unit, Hospital Pulau Pinang.",
+    sourceDetail: "",
     printedAuc: "AUC 5–7",
     /** Printed on F08 p.1 and in outline §5.3. Used only for the D27 warning. */
     printedAucLow: 5,
@@ -98,20 +97,16 @@ export const REGIMENS = Object.freeze({
     paclitaxelDays: "Day 1",
     carboplatinDays: "Day 1",
     gemcitabineDays: null,
-    reference: Object.freeze([
-      "Paclitaxel dilution printed on F08 p.1: 500 ml N/S over 3 hours. Not used in the calculation (D5).",
-      "Carboplatin dilution printed on F08 p.1: 250 ml N/S over 1 hour. Not used in the calculation (D5).",
-    ]),
+    reference: Object.freeze([]),
     notes: Object.freeze([]),
   }),
   F06: Object.freeze({
     id: "F06",
     code: "F06",
-    title: "Dose-dense weekly paclitaxel (1 hour) / 3-weekly carboplatin",
+    title: "Dose-dense weekly Paclitaxel / 3-weekly Carboplatin",
     indication: "Dose-dense weekly paclitaxel with 3-weekly carboplatin",
     source: "F06 pp.1–2",
-    sourceDetail:
-      "F06 pp.1–2 — Dose dense weekly paclitaxel (1 hour) / 3-weekly carboplatin regimen. The form is headed Hospital Alor Star, Kedah, and is an approved source because HPP follows HSB protocols (D1).",
+    sourceDetail: "",
     printedAuc: "AUC 4–6",
     /** Printed on F06 p.1. Used only for the D27 warning. */
     printedAucLow: 4,
@@ -124,13 +119,11 @@ export const REGIMENS = Object.freeze({
     carboplatinDays: "Day 1",
     gemcitabineDays: null,
     reference: Object.freeze([
-      "Paclitaxel dilution printed on F06 pp.1–2: 250 ml N/S over 1 hour, non-PVC infusion set, on Days 1, 8 and 15. Not used in the calculation (D5).",
-      "Carboplatin dilution printed on F06 p.1: 250 ml N/S over 1 hour on Day 1. Not used in the calculation (D5).",
-      "F06 p.2 lists paclitaxel on Day 8 and Day 15 and does not list carboplatin on those days.",
+      "Paclitaxel dilution : 250 ml N/S over 1 hour, \nUse of non-PVC infusion set, on Days 1, 8 and 15.",
+      "Carboplatin dilution: 250 ml N/S over 1 hour on Day 1.",
+      "Paclitaxel on Day 8 and Day 15.",
     ]),
-    notes: Object.freeze([
-      "F06 prints “Use GlobalRPH online calculator” and CrCl (ml/min) = 1.04 × (140 − age) × weight (kg) / creatinine (µmol/L). Both printed lines are superseded (D21, D22, 10 Dec 2026). This checker uses Calvert and the F08 clearance formula.",
-    ]),
+    notes: Object.freeze(["This checker uses Calvert and the F08 clearance formula."]),
   }),
   F15: Object.freeze({
     id: "F15",
@@ -138,9 +131,8 @@ export const REGIMENS = Object.freeze({
     title: "Gemcitabine / Carboplatin",
     indication: "Refractory epithelial ovarian cancer (For A)",
     source: "F15 p.1",
-    sourceDetail:
-      "F15 p.1 — Refractory epithelial ovarian cancer, Gemcitabine / Carboplatin regimen (For A), Gynaecology Oncology Unit, Hospital Pulau Pinang. Day 1 (‘A’) sheet only. The left margin of the uploaded scan is cut off.",
-    printedAuc: "AUC 4 on Day 1",
+    sourceDetail: "",
+    printedAuc: "AUC 4",
     /** Printed on F15 p.1 as AUC 4 on Day 1. A single printed value, so low and high are both 4. */
     printedAucLow: 4,
     printedAucHigh: 4,
@@ -152,23 +144,16 @@ export const REGIMENS = Object.freeze({
     carboplatinDays: "Day 1",
     gemcitabineDays: "Day 1",
     reference: Object.freeze([
-      "Gemcitabine dilution printed on F15 p.1: 500 ml N/S over 1 hour. Not used in the calculation (D5).",
-      "Carboplatin dilution printed on F15 p.1: 250 ml N/S over 1 hour. Not used in the calculation (D5).",
-      "Printed on the Day 1 header: gemcitabine 1000 mg/m² weekly for 2 weeks (D1, D8). The Day 8 sheet itself is not in the sources, so Day 8 is not calculated.",
+      "Gemcitabine dilution: 500 ml N/S over 1 hour.",
+      "Carboplatin dilution: 250 ml N/S over 1 hour.",
     ]),
-    notes: Object.freeze([
-      "The F14 gemcitabine ANC/platelet table does not apply to F15 (D19). No blood-count adjustment is made.",
-    ]),
+    notes: Object.freeze(["No blood-count based adjustment is made."]),
   }),
 });
 
 /** D23 confirmed 10 Dec 2026. Order is calculate, cap, ×0.8, then round. */
 export const REDUCTION_ORDER_NOTE =
-  "When the 20% box is ticked, the reduction always applies: calculate, then cap, then ×0.8, then round (D23, 10 Dec 2026).";
-
-/** Day 8 and the cut-off margin, shown as one notice. */
-export const F15_SOURCE_NOTE =
-  "Rule not confirmed. The F15 Day 8 (‘B’) sheet was not uploaded (outline §5.3 and open item 3). No Day 8 gemcitabine dose is calculated.\nRule not confirmed. The uploaded F15 scan has the left margin cut off. Only text that is readable on the Day 1 (‘A’) sheet is used. Nothing in the missing margin is assumed.";
+  "When the 20% box is ticked, the reduction always applies.\nDose of drug is calculated, capped, and then reduced.";
 
 /**
  * Items the sources leave open. Shown in the app; never filled in with a guess.
@@ -176,29 +161,14 @@ export const F15_SOURCE_NOTE =
  */
 export const OPEN_ITEMS = Object.freeze([
   Object.freeze({
-    id: "f15-sources",
-    where: "F15",
-    text: F15_SOURCE_NOTE,
-  }),
-  Object.freeze({
     id: "halfway",
     where: "when-halfway",
     text: "Rule not confirmed. D11 says BSA is rounded to 2 decimal places but does not say which way a halfway value goes. When the calculated BSA is exactly halfway, this checker rounds half up.",
   }),
   Object.freeze({
-    id: "supportive-care",
-    where: "about",
-    text: "Rule not confirmed. Whether premedication and take-home medicines should be listed is open (outline Q19). They are not listed and they are not calculated.",
-  }),
-  Object.freeze({
     id: "lab-row",
     where: "about",
     text: "Rule not confirmed. The printed laboratory “Normal” row is not transcribed: several cells on the scans are small, and the F15 left margin is cut off. Outline §4.5 says that row is not a hold or stop threshold. It is not used.",
-  }),
-  Object.freeze({
-    id: "crcl-rounding",
-    where: "about",
-    text: "Rounding of creatinine clearance is not stated (outline §4.3). Clearance is not rounded. The exact value is used in Calvert, and only the final milligram dose is rounded (D24).",
   }),
 ]);
 
@@ -218,7 +188,7 @@ export const FORMULAS = Object.freeze([
     expression: "CrCl (mL/min) = 0.85 × (140 − age) × actual weight in kg / (0.81 × creatinine in µmol/L)",
     source: "D2, D3, D9, D22. Printed on F08 p.1 (also F15 p.1). The printed unit mmol/dl is read as µmol/L.",
     rules:
-      "No clearance cap (D8). No creatinine floor (D10). Actual body weight, not an adjusted weight (D9). Clearance is not rounded (outline §4.3). F06’s printed 1.04 formula is not used (D22).",
+      "No clearance cap (D8). No creatinine floor (D10). Actual body weight, not an adjusted weight (D9). Round to one decimal place (D30, 11 Dec 2026). F06’s printed 1.04 formula is not used (D22).",
   }),
   Object.freeze({
     name: "Carboplatin (Calvert)",
@@ -493,7 +463,7 @@ function mgDrug({ id, name, mgPerM2, days, source, bsaUsed, reduce }) {
   ];
   if (id === "gemcitabine") {
     steps.push(
-      "The F14 ANC/platelet table does not apply to F15 (D19). The dose is not adjusted for blood counts.",
+      "The dose is not adjusted based on blood counts.",
     );
   } else {
     steps.push("No further cap is stated for this drug. The BSA cap, if it applied, is already in the BSA used above.");
@@ -567,12 +537,16 @@ function creatinineClearance(age, weight, creatinine) {
 }
 
 /**
- * Non-blocking warning when age is over 90. D28. Age 90 has no warning.
- * The dose is still calculated. 90.0 is not over 90; anything above 90 is.
+ * Non-blocking age warnings. The dose is still calculated.
+ * D31, 11 Dec 2026: age 12–17 (below 18).
+ * D28: age over 90. Age 90 has no warning.
  */
 export function ageCheckWarning(ageRat) {
   if (aboveInt(ageRat, 90)) {
     return "Check age. Cockcroft-Gault was derived in adults aged about 18–92 and may overestimate clearance in the very elderly. The dose is still calculated.";
+  }
+  if (!belowInt(ageRat, 12) && belowInt(ageRat, 18)) {
+    return "Check age: Cockcroft-Gault is validated in adults.";
   }
   return null;
 }
@@ -618,15 +592,15 @@ function inputLimitError(rat, kind) {
   }
   if (kind === "age") {
     if (belowInt(rat, CONSTANTS.ageMinYears) || aboveInt(rat, CONSTANTS.ageMaxYears)) {
-      return "Age must be from 18 to 139 years.";
+      return "Age must be from 12 to 139 years.";
     }
   }
   if (kind === "creatinine") {
     if (belowInt(rat, CONSTANTS.creatinineMinUmolL)) {
-      return "Creatinine looks like mg/dL; enter µmol/L. Creatinine must be 20–1000 µmol/L.";
+      return "Creatinine looks like mg/dL; enter µmol/L. Creatinine must be 10–1000 µmol/L.";
     }
     if (aboveInt(rat, CONSTANTS.creatinineMaxUmolL)) {
-      return "Creatinine must be 20–1000 µmol/L.";
+      return "Creatinine must be 10–1000 µmol/L.";
     }
   }
   return null;
@@ -728,7 +702,7 @@ export function checkDose(regimenId, input) {
     );
   } else {
     bsaSteps.push(
-      `${formatExact(height.rat)} × ${formatExact(weight.rat)} = ${formatExact(product)}, which is not above 14400, so the cap of 2.0 m² is not applied.`,
+      `${formatExact(height.rat)} × ${formatExact(weight.rat)} = ${formatExact(product)}.`,
     );
     if (bsaHalfway) {
       bsaSteps.push(
@@ -741,16 +715,14 @@ export function checkDose(regimenId, input) {
     }
   }
 
-  const crcl = creatinineClearance(age.rat, weight.rat, creatinine.rat);
-  const crclDisplay = roundRat(crcl, 6);
+  const crclRaw = creatinineClearance(age.rat, weight.rat, creatinine.rat);
+  const crclRounded = roundRat(crclRaw, 1);
+  const crcl = new Rat(BigInt(crclRounded.scaled), 10n);
   const crclSteps = [
-    `CrCl = 0.85 × (140 − ${formatExact(age.rat)}) × ${formatExact(weight.rat)} / (0.81 × ${formatExact(creatinine.rat)}) = ${crclDisplay.text} mL/min`,
-    "Actual body weight is used (D9). Clearance is not capped (D8). Creatinine has no floor (D10).",
-    "Clearance is not rounded: the protocol does not state a rounding rule (outline §4.3). The exact value, not the 6-decimal display, is used in Calvert.",
+    `CrCl = 0.85 × (140 − ${formatExact(age.rat)}) × ${formatExact(weight.rat)} / (0.81 × ${formatExact(creatinine.rat)}) = ${crclRounded.text} mL/min`,
+    "Cockcroft Gault formula used.",
+    "Round to one decimal place",
   ];
-  if (regimen.id === "F06") {
-    crclSteps.push(regimen.notes[0]);
-  }
   const crclZeroNote = crcl.isZero()
     ? "Creatinine clearance calculated as 0 mL/min. The protocol does not reject this result. Verify the age and the creatinine before checking the carboplatin dose."
     : null;
@@ -857,10 +829,10 @@ export function checkDose(regimenId, input) {
       id: "gemcitabine-day8",
       name: "Gemcitabine",
       calculated: false,
-      basis: "1000 mg/m² is printed on the Day 1 header for D1 and D8",
+      basis: "1000 mg/m² on Day 1 and Day 8",
       days: "Day 8",
       source: "F15 Day 8 / B sheet — not uploaded",
-      steps: [F15_SOURCE_NOTE],
+      steps: [],
       fullDoseMg: null,
       fullUnrounded: null,
       fullHalfway: false,
@@ -869,14 +841,11 @@ export function checkDose(regimenId, input) {
       finalDoseMg: null,
       finalHalfway: false,
       capWarning: null,
-      ruleNotes: [F15_SOURCE_NOTE],
+      ruleNotes: [],
     });
   }
 
   const ruleNotConfirmed = [];
-  if (regimen.id === "F15") {
-    ruleNotConfirmed.push(F15_SOURCE_NOTE);
-  }
   if (bsaHalfway) {
     ruleNotConfirmed.push(OPEN_BY_ID.get("halfway"));
   }
@@ -934,7 +903,7 @@ export function checkDose(regimenId, input) {
       steps: bsaSteps,
     },
     crcl: {
-      display: crclDisplay.text,
+      display: crclRounded.text,
       exact: parts(crcl),
       capApplied: false,
       zero: crcl.isZero(),

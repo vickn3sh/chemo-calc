@@ -8,7 +8,7 @@ It is for checking only until pharmacy or the department signs it off for routin
 
 It stores no patient data. The calculation runs in the browser. Nothing typed in is written to storage or sent anywhere.
 
-Decisions file: this README, under Formulas and Rule not confirmed. It records Outline v0.3, 10 Dec 2026, and decisions D1–D28. The raw auditor table is `docs/audit_outputs_v3.md`. App version **0.2.0**.
+Decisions file: this README, under Formulas and Rule not confirmed. It records Outline v0.3, 10 Dec 2026, decisions D1–D28, and D29–D31 of 11 Dec 2026. The raw auditor table is `docs/audit_outputs_v3.md`. App version **0.2.0**.
 
 The numbers in the worked examples are test inputs, not clinical recommendations.
 
@@ -30,7 +30,7 @@ Asset paths, the manifest `start_url` and `scope`, and the service worker regist
 | Code | Regimen | What is calculated | Source |
 |---|---|---|---|
 | F08 | Paclitaxel (3 hours) / carboplatin, epithelial ovarian carcinoma | Paclitaxel 175 mg/m² on Day 1. Carboplatin on Day 1. | F08 p.1. Outline §5.3, regimen R9. |
-| F06 | Dose-dense weekly paclitaxel (1 hour) / 3-weekly carboplatin | Paclitaxel 80 mg/m² on Days 1, 8 and 15. Carboplatin on Day 1 only. | F06 pp.1–2. Outline §5.6, regimen R5. Included because HPP follows HSB protocols (D1). |
+| F06 | Dose-dense weekly Paclitaxel / 3-weekly Carboplatin | Paclitaxel 80 mg/m² on Days 1, 8 and 15. Carboplatin on Day 1 only. | F06 pp.1–2. Outline §5.6, regimen R5. Included because HPP follows HSB protocols (D1). |
 | F15 | Gemcitabine / carboplatin, refractory epithelial ovarian cancer, sheet A | Gemcitabine 1000 mg/m² on Day 1. Carboplatin on Day 1. Day 8 is not calculated. | F15 p.1. Outline §5.3, regimen R11. |
 
 Other HPP forms are not in this version. Opening one does not produce a dose.
@@ -59,12 +59,12 @@ Square-root comparison is exact (height × weight compared with 14,400). It does
 - The forms print the creatinine unit as mmol/dl. It is read as µmol/L (D3, D22). The screen asks for µmol/L.
 - Actual body weight (D9). The BSA cap does not change the weight used here.
 - No CrCl cap (D8). No creatinine floor (D10).
-- CrCl is not rounded. Outline §4.3 does not state a rounding rule. The exact value is used in Calvert. The screen shows six decimal places so the working can be read; those six places are not what is multiplied.
+- CrCl is rounded half up to one decimal place, and that rounded value is used in Calvert (D30, 11 Dec 2026).
 - F06 prints `1.04 × (140 − age) × weight / creatinine` and “Use GlobalRPH”. Both lines are superseded (D21, D22). F06 uses the formula above.
 
 In integers this is the same expression as `85 × (140 − age) × weight / (81 × creatinine)`, because 0.85 / 0.81 = 85 / 81 exactly. The screen still shows 0.85 and 0.81.
 
-Age has to be from 18 to 139 years before a dose is calculated (D26). Inside that window the clearance stays positive. From age 91 upward, the result shows a yellow Check age warning (D28): Cockcroft-Gault was derived in adults aged about 18–92 and may overestimate clearance in the very elderly. Age 90 has no such warning. The dose is still calculated.
+Age has to be from 12 to 139 years before a dose is calculated (D29, 11 Dec 2026; this revises the age part of D26). Creatinine has to be from 10 to 1000 µmol/L. From age 12 to 17 the result shows a yellow warning: Check age: Cockcroft-Gault is validated in adults (D31). The dose is still calculated. From age 91 upward, the result shows a yellow Check age warning (D28): Cockcroft-Gault was derived in adults aged about 18–92 and may overestimate clearance in the very elderly. Age 18 to 90 has no age warning. The dose is still calculated.
 
 ### Carboplatin
 
@@ -161,7 +161,7 @@ With both 20% switches on for F08: paclitaxel 285.25 × 0.8 = 228.20 → **228 m
 
 ### F. Clearance is not floored or capped
 
-Age 50, weight 60 kg, creatinine 20 µmol/L, AUC 5: CrCl = **283.333333… mL/min** (no floor inside the formula, no clearance cap). Calvert = 1,541.666667… mg → **700 mg**. Creatinine 20 µmol/L is the lowest value D26 accepts. A creatinine under 20 is refused before the formula runs, with the message that it looks like mg/dL.
+Age 50, weight 60 kg, creatinine 20 µmol/L, AUC 5: the unrounded clearance is 283.333… mL/min and D30 rounds it half up to **283.3 mL/min** (no floor inside the formula, no clearance cap). Calvert uses 283.3, so the dose is 1,541.5 mg → **700 mg**. Creatinine 10 µmol/L is the lowest value D29 accepts. A creatinine under 10 is refused before the formula runs, with the message that it looks like mg/dL.
 
 ### G. AUC 1–7 on example A
 
@@ -181,20 +181,17 @@ These are shown in the app. They are not filled in with a guess.
 
 | Item | What the checker does |
 |---|---|
-| F15 Day 8 / B sheet was not uploaded (outline §5.3, open item 3). | No Day 8 dose. The row says Rule not confirmed. |
-| F15 scan, left margin cut off. | Only readable Day 1 (‘A’) text is used. Nothing in the missing margin is assumed. |
 | Halfway rounding of BSA to 2 decimal places (D11). | Still marked Rule not confirmed. Final milligrams are separate: an exact 0.5 mg rounds half up (D24, confirmed). |
-| Whether to list premedication and take-home medicines (outline Q19). | Not listed. Not calculated. |
 | Printed laboratory “Normal” row. | Not transcribed. Cells are small and the F15 margin is cut off. Outline §4.5 says the row is not a hold or stop threshold. |
-| Minimum and maximum for height, weight, age, creatinine. | Decided by D26, 10 Dec 2026. Height 100–220 cm, weight 25–200 kg, age 18–139 years, creatinine 20–1000 µmol/L, inclusive. Outside that window, no dose is calculated. The refusal states the window. Height under 3 cm also says it looks like metres. Creatinine under 20 µmol/L also says it looks like mg/dL. |
-| Rounding of CrCl (outline §4.3). | Not a guessed round. The exact clearance is used, and only the final milligram dose is rounded. |
 
 Settled for this build, and no longer shown as open:
 
 - 20% reduction is after the cap, then the dose is rounded (build instruction, 10 Dec 2026; outline open item 1).
 - BSA is capped, then rounded to 2 decimal places (same instruction; outline open item 2).
 - Default AUC is the printed value for that form (D25): F08 = 5, F06 = 4, F15 = 4.
-- Input window (D26): height 100–220 cm, weight 25–200 kg, age 18–139 years, creatinine 20–1000 µmol/L.
+- Input window (D29, 11 Dec 2026): height 100–220 cm, weight 25–200 kg, age 12–139 years, creatinine 10–1000 µmol/L.
+- Cockcroft-Gault is rounded half up to one decimal place and that value is used in Calvert (D30, 11 Dec 2026).
+- Age 12–17 shows a yellow warning, Check age: Cockcroft-Gault is validated in adults, and the dose is still calculated (D31, 11 Dec 2026).
 - From age 91 upward, a yellow Check age warning is shown and the dose is still calculated (D28). Age 90 has no warning.
 - D23, confirmed 10 Dec 2026: when the 20% box is ticked, the reduction always applies, in the order calculate, then cap, then ×0.8, then round.
 - D24, confirmed 10 Dec 2026: an exact 0.5 mg is rounded half up.
