@@ -1,0 +1,14 @@
+{
+  "name": "hpp-gynae-dose-check",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Phase 1 checking calculator for HPP gynae-oncology chemotherapy doses. Not for prescribing.",
+  "scripts": {
+    "test": "node --test",
+    "start": "python3 -m http.server 4173"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
