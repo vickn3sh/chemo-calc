@@ -17,7 +17,7 @@ export const strings = Object.freeze({
   docTitleSuffix: "HPP Gynae-Oncology",
   appHeading: "Dose Check",
   kicker: "Gynae-Oncology · Department of Obstetrics & Gynaecology · Hospital Pulau Pinang",
-  lede: "A checking calculator for three chemotherapy regimens. It does not prescribe.",
+  lede: "A checking calculator for the HPP gynae-oncology chemotherapy regimens. It does not prescribe.",
   privacy: "Refreshing clears this page. Nothing is saved or sent.",
   aboutLink: "Formulas, sources, and rules",
   chooseRegimen: "Choose a regimen",
@@ -56,7 +56,7 @@ export const strings = Object.freeze({
   newPatient: "New patient",
   updateBanner: "Updated – tap to reload",
   workingEmpty: "The working appears here after the fields are valid.",
-  versionLine: "v0.3, 10 Dec 2026",
+  versionLine: "v1.1, 11 Dec 2026",
   aucHintF08: "Choose AUC as ordered by gynae-oncologist.",
   aucHintF06: "AUC 4 is selected unless you choose another whole number from 1 to 7.",
   aucHintF15: "AUC 4 is selected unless you choose another whole number from 1 to 7.",
@@ -73,7 +73,7 @@ export const strings = Object.freeze({
   /* new: accepted-window figures shown inside the empty fields */
   placeholderHeight: "100–220",
   placeholderWeight: "25–200",
-  placeholderAge: "12–139",
+  placeholderAge: "16–139",
   placeholderCreatinine: "10–1000",
 
   reductionTitle: "20% dose reduction",
@@ -100,23 +100,26 @@ export const strings = Object.freeze({
   noDose: "",
   print: "Print this check",
 
-  phaseRegimens: "Phase 1 regimens",
+  phaseRegimens: "Regimens",
   notConfirmed: "Not confirmed",
   decidedTitle: "Decided for this build",
   notInVersionTitle: "Not in this version",
   notInVersionBody:
-    "No AKI flag, no cycle counter, no folinic-acid timing, and no F14 blood-count table. Phase 2 regimens are not calculated. Dilution volumes are reference text only.",
+    "No AKI flag, no cycle counter, and no folinic-acid timing. The F14 blood-count table is not used. Dilution volumes are reference text only.",
   decided: Object.freeze([
     "Outline open item 2, BSA rounding against the cap, is settled for this build: cap the unrounded BSA at 2.0 m², then round to 2 decimal places.",
     "D23, confirmed 10 Dec 2026: When the 20% box is ticked, the reduction always applies. Dose of drug is calculated, capped, and then reduced.",
     "D24, confirmed 10 Dec 2026: an exact 0.5 mg is rounded half up. For example, 304.50 mg rounded half up to 305 mg (D24, 10 Dec 2026).",
     "D25, 10 Dec 2026: the AUC selected on opening a regimen is the value printed on that form. F08 opens on 5. F06 and F15 open on 4. Any whole number from 1 to 7 can still be chosen.",
-    "D26, 10 Dec 2026, revised by D29 on 11 Dec 2026: height 100–220 cm, weight 25–200 kg, age 12–139 years, and creatinine 10–1000 µmol/L, inclusive. Outside that window, no dose is calculated. A height under 3 cm is reported as metres. A creatinine under 10 µmol/L is reported as mg/dL.",
+    "D26, 10 Dec 2026, revised by D29 and D33 on 11 Dec 2026: height 100–220 cm, weight 25–200 kg, age 16–139 years, and creatinine 10–1000 µmol/L, inclusive. Outside that window, no dose is calculated. A height under 3 cm is reported as metres. A creatinine under 10 µmol/L is reported as mg/dL.",
     "D27, 10 Dec 2026: if the chosen AUC is outside the range printed on that form, a yellow warning is shown and the dose is still calculated. F08 prints AUC 5–7. F06 prints AUC 4–6. F15 prints AUC 4 on Day 1.",
     "D28, 10 Dec 2026: when age is over 90, a yellow Check age warning is shown and the dose is still calculated. Age 90 has no warning. Cockcroft-Gault was derived in adults aged about 18–92 and may overestimate clearance in the very elderly.",
-    "D29, 11 Dec 2026: the age window is 12–139 years and creatinine is 10–1000 µmol/L. Height and weight limits are unchanged.",
+    "D29, 11 Dec 2026, revised by D33: the age window is 16–139 years and creatinine is 10–1000 µmol/L. Height and weight limits are unchanged.",
     "D30, 11 Dec 2026: Cockcroft-Gault clearance is rounded half up to one decimal place, and that rounded value is used in Calvert.",
-    "D31, 11 Dec 2026: age 12–17 shows a yellow warning: Check age: Cockcroft-Gault is validated in adults. The dose is still calculated.",
+    "D31, 11 Dec 2026, revised by D33: age 16–17 shows a yellow warning when creatinine clearance is used: Check age: Cockcroft-Gault is validated in adults. The dose is still calculated.",
+    "D33, 11 Dec 2026: minimum age is 16 years. Creatinine above 100 µmol/L shows: may require AUC reduction if not improving after hydration. The dose is still calculated. There is no creatinine cap at 121 µmol/L.",
+    "D42, 11 Dec 2026: carboplatin 700 mg is the only dose cap. Vincristine has no cap.",
+    "Final milligram rounding: if the unrounded final dose, after any cap and any 20% reduction, is under 50 mg, round half up to 2 decimal places. 49.995 mg stays at 2 decimal places and rounds half up to 50.00 mg. 50 mg or more uses whole milligrams. An exact 0.5 mg at or above 50 mg rounds half up.",
   ]),
 });
 
@@ -129,7 +132,7 @@ export function stampLine() {
 }
 
 export function aboutLede(appName, appVersion, phase) {
-  return `${appName} ${appVersion}, ${phase}. Department of Obstetrics & Gynaecology, Hospital Pulau Pinang. Every figure below is from Outline v0.3 or a decision cited with it.`;
+  return `${appName} ${appVersion}, ${phase}. Department of Obstetrics & Gynaecology, Hospital Pulau Pinang. Every figure below is from Phase 2 outline v1.1, Outline v0.3, or a decision cited with it.`;
 }
 
 export function footerMeta() {
@@ -147,7 +150,7 @@ export function aucHintFor(regimenId) {
 }
 
 export function missingNamed(id) {
-  return `${String(id).toUpperCase()} is not in Phase 1. No dose is calculated.`;
+  return `${String(id).toUpperCase()} is not in this checker. No dose is calculated.`;
 }
 
 export function drugToggleLabel(name) {
@@ -186,8 +189,8 @@ export function carboplatinAbout() {
   return "Carboplatin.";
 }
 
-export function reductionAppliedLine(full, finalMg) {
-  return `Full dose ${full} mg. 20% dose reduction applied. Final dose for checking: ${finalMg} mg.`;
+export function reductionAppliedLine(full, finalAmount, unit = "mg") {
+  return `Full dose ${full} ${unit}. 20% dose reduction applied. Final dose for checking: ${finalAmount} ${unit}.`;
 }
 
 export function doseMg(mg) {

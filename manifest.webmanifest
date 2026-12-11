@@ -1,7 +1,7 @@
 {
   "name": "HPP Gynae-Oncology Dose Check",
   "short_name": "Dose Check",
-  "description": "Checking calculator for three HPP gynae-oncology chemotherapy regimens. Not for prescribing.",
+  "description": "Checking calculator for HPP gynae-oncology chemotherapy regimens. Not for prescribing.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

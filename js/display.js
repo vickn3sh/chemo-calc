@@ -69,6 +69,11 @@ export function capNoteText(text) {
   return formatCapNote(text);
 }
 
+/** Printed day text for a drug line. Empty when the form prints no day. */
+export function scheduleLabel(days) {
+  return days ? String(days) : "";
+}
+
 /** Cap notes: BSA at 2 decimals, uncapped mg at 1 decimal, decision codes removed. */
 export function formatCapNote(text) {
   const original = String(text);
@@ -92,11 +97,14 @@ export function formatCapNote(text) {
  */
 export function formatWorkingStep(text) {
   let out = stripCodes(text);
+  const keepHundredths = /2 decimal places/.test(out);
   if (!out.startsWith("BSA =")) {
     out = out.replace(/(\d+\.\d+)(?=\s*m²)/g, (value) => roundDecimalString(value, 2, true));
   }
   out = out.replace(/(\d+\.\d+)(?=\s*mL\/min)/g, (value) => roundDecimalString(value, 1, true));
-  out = out.replace(/(\d+\.\d+)(?=\s*(?:mg\b|×))/g, (value) => formatMgKeepingTwoDecimals(value));
+  out = out.replace(/(\d+\.\d+)(?=\s*(?:mg\b|×))/g, (value) =>
+    keepHundredths ? roundDecimalString(value, 2, true) : formatMgKeepingTwoDecimals(value),
+  );
   return tidy(out);
 }
 

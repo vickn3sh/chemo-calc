@@ -7,12 +7,16 @@ import {
   FORMULAS,
   OPEN_ITEMS,
   REDUCTION_ORDER_NOTE,
+  REGIMEN_ORDER,
   REGIMENS,
   SPEC,
   checkDose,
+  reductionDrugs,
+  regimenHasDrug,
+  regimenUsesCrCl,
 } from "./engine.js";
 import { BUILD } from "./build.js";
-import { calculatedDrugs, capNoteText, formatAbout, formatCapNote, formatWorkingStep } from "./display.js";
+import { calculatedDrugs, capNoteText, formatAbout, formatWorkingStep, scheduleLabel } from "./display.js";
 import {
   aboutLede,
   ageFact,
@@ -28,7 +32,6 @@ import {
   missingNamed,
   paclitaxelAbout,
   reductionAppliedLine,
-  regimenSummary,
   stampLine,
   strings,
   weightFact,
@@ -38,27 +41,32 @@ const app = document.querySelector("#app");
 const header = document.querySelector("#header");
 const dock = document.querySelector("#dock");
 
-const session = {
-  F08: blankInputs("F08"),
-  F06: blankInputs("F06"),
-  F15: blankInputs("F15"),
-};
+const session = {};
+const panel = {};
+const instructionsOpen = {};
+for (const id of Object.keys(REGIMENS)) {
+  session[id] = blankInputs(id);
+  panel[id] = "calculator";
+  instructionsOpen[id] = true;
+}
 
 const starred = new Set();
 let homeQuery = "";
 let homeTab = "all";
 let openRegimen = null;
-const panel = { F08: "calculator", F06: "calculator", F15: "calculator" };
-const instructionsOpen = { F08: true, F06: true, F15: true };
 
 function blankInputs(regimenId) {
+  const regimen = REGIMENS[regimenId];
+  const reduce = {};
+  for (const [key] of reductionDrugs(regimen)) reduce[key] = false;
   return {
     heightCm: "",
     weightKg: "",
     ageYears: "",
     creatinineUmolL: "",
-    auc: REGIMENS[regimenId].defaultAuc,
-    reduce: { paclitaxel: false, carboplatin: false, gemcitabine: false },
+    auc: regimen.defaultAuc,
+    ecog: "",
+    reduce,
   };
 }
 
@@ -140,17 +148,13 @@ function render() {
 }
 
 function drugNames(regimen) {
-  const names = [];
-  if (regimen.paclitaxelMgPerM2 != null) names.push(strings.drugPaclitaxel);
-  if (regimen.gemcitabineMgPerM2 != null) names.push(strings.drugGemcitabine);
-  names.push(strings.drugCarboplatin);
-  return names.join(", ");
+  return reductionDrugs(regimen).map(([, name]) => name).join(", ");
 }
 
 function regimenVisible(regimen) {
   if (homeTab === "favorites" && !starred.has(regimen.id)) return false;
-  if (homeTab === "paclitaxel" && regimen.paclitaxelMgPerM2 == null) return false;
-  if (homeTab === "gemcitabine" && regimen.gemcitabineMgPerM2 == null) return false;
+  if (homeTab === "paclitaxel" && !regimenHasDrug(regimen, "paclitaxel")) return false;
+  if (homeTab === "gemcitabine" && !regimenHasDrug(regimen, "gemcitabine")) return false;
   const query = homeQuery.trim().toLowerCase();
   if (!query) return true;
   const haystack = [regimen.code, regimen.title, regimen.indication, regimen.source, drugNames(regimen)]
@@ -222,7 +226,7 @@ function selectHomeTab(id) {
 function paintRegimenList() {
   const list = document.querySelector("#regimen-list");
   if (!list) return;
-  const rows = Object.values(REGIMENS).filter(regimenVisible);
+  const rows = REGIMEN_ORDER.map((id) => REGIMENS[id]).filter(regimenVisible);
   list.replaceChildren();
   if (!rows.length) {
     const onFavorites = homeTab === "favorites" && homeQuery.trim() === "";
@@ -249,8 +253,8 @@ function paintRegimenList() {
         el(
           "a",
           { class: "row-link", href: `#/${regimen.id.toLowerCase()}` },
-          el("span", { class: "row-title" }, regimen.title),
-          el("span", { class: "row-desc" }, regimenSummary(regimen.code, drugNames(regimen))),
+          el("span", { class: "row-title" }, `${regimen.code} · ${regimen.title}`),
+          el("span", { class: "row-desc" }, regimen.indication),
         ),
         star,
       ),
@@ -308,16 +312,11 @@ function renderAbout() {
   root.append(formulas);
 
   root.append(el("h2", {}, strings.phaseRegimens));
-  for (const regimen of Object.values(REGIMENS)) {
+  for (const id of REGIMEN_ORDER) {
+    const regimen = REGIMENS[id];
     const block = el("div", { class: "panel-block" });
-    block.append(el("h3", {}, `${regimen.code} · ${regimen.title}`), el("p", { class: "hint" }, regimen.sourceDetail));
-    if (regimen.paclitaxelMgPerM2 != null) {
-      block.append(el("p", {}, paclitaxelAbout(regimen.paclitaxelMgPerM2, scheduleLabel(regimen.paclitaxelDays))));
-    }
-    if (regimen.gemcitabineMgPerM2 != null) {
-      block.append(el("p", {}, gemcitabineAbout(regimen.gemcitabineMgPerM2, scheduleLabel(regimen.gemcitabineDays))));
-    }
-    block.append(el("p", {}, carboplatinAbout()));
+    block.append(el("h3", {}, `${regimen.code} · ${regimen.title}`), el("p", { class: "hint" }, regimen.indication));
+    for (const line of aboutDrugLines(regimen)) block.append(el("p", {}, line));
     root.append(block);
   }
 
@@ -401,7 +400,8 @@ function renderRegimen(id) {
     for (const item of formGaps) gaps.append(el("p", { class: "gap" }, item.text));
     calculator.append(gaps);
   }
-  calculator.append(instructionsBox(id, regimen));
+  const instructions = instructionsBox(id, regimen);
+  if (instructions) calculator.append(instructions);
   calculator.append(el("div", { class: "alerts", id: "alerts" }));
   calculator.append(fieldsBlock(id, regimen));
   const onForm = referenceBlock(regimen);
@@ -424,7 +424,35 @@ function renderRegimen(id) {
   paintOutcome(id);
 }
 
+function aboutDrugLines(regimen) {
+  if (regimen.components) {
+    return regimen.components.map((component) => {
+      if (component.kind === "ecog") {
+        return "Cisplatin by ECOG: 0 is 100 mg/m², 1 is 75 mg/m², 2 is 50 mg/m².";
+      }
+      if (component.kind === "calvert") return carboplatinAbout();
+      if (component.kind === "flat") {
+        const days = component.days ? `, ${component.days}` : "";
+        return `${component.name} ${component.amount} ${component.unit}${days}.`;
+      }
+      const basis = component.basis || `${component.mgPerM2} mg/m²`;
+      const days = component.days ? `, ${component.days}` : "";
+      return `${component.name} ${basis}${days}.`;
+    });
+  }
+  const lines = [];
+  if (regimen.paclitaxelMgPerM2 != null) {
+    lines.push(paclitaxelAbout(regimen.paclitaxelMgPerM2, scheduleLabel(regimen.paclitaxelDays)));
+  }
+  if (regimen.gemcitabineMgPerM2 != null) {
+    lines.push(gemcitabineAbout(regimen.gemcitabineMgPerM2, scheduleLabel(regimen.gemcitabineDays)));
+  }
+  lines.push(carboplatinAbout());
+  return lines;
+}
+
 function instructionsBox(id, regimen) {
+  if (regimen.defaultAuc == null) return null;
   const open = instructionsOpen[id];
   const body = el(
     "div",
@@ -453,54 +481,87 @@ function fieldsBlock(id, regimen) {
   const state = session[id];
   const form = el("form", { class: "stack", autocomplete: "off", novalidate: "true" });
   form.addEventListener("submit", (event) => event.preventDefault());
-  form.append(
-    textField(id, "height", strings.labelHeight, strings.unitCm, strings.placeholderHeight, state.heightCm, (value) => {
-      state.heightCm = value;
-    }),
-    textField(id, "weight", strings.labelWeight, strings.unitKg, strings.placeholderWeight, state.weightKg, (value) => {
-      state.weightKg = value;
-    }),
-    textField(id, "age", strings.labelAge, strings.unitYears, strings.placeholderAge, state.ageYears, (value) => {
-      state.ageYears = value;
-    }),
-    textField(
-      id,
-      "creatinine",
-      strings.labelCreatinine,
-      strings.unitUmol,
-      strings.placeholderCreatinine,
-      state.creatinineUmolL,
-      (value) => {
-        state.creatinineUmolL = value;
-      },
-    ),
-  );
-
-  const aucBlock = el("div", {});
-  aucBlock.append(
-    el("span", { class: "field-label", id: "auc-label" }, strings.labelAuc),
-    el("span", { class: "hint" }, aucHintFor(id)),
-  );
-  const aucGroup = el("div", { class: "auc", role: "radiogroup", "aria-labelledby": "auc-label" });
-  for (let auc = CONSTANTS.aucMin; auc <= CONSTANTS.aucMax; auc += 1) {
-    const selected = state.auc === auc;
-    aucGroup.append(
-      el(
-        "button",
-        {
-          type: "button",
-          role: "radio",
-          "aria-checked": selected ? "true" : "false",
-          tabindex: selected ? "0" : "-1",
-          onClick: () => setAuc(id, auc),
-          onKeydown: (event) => onAucKey(id, auc, event),
-        },
-        String(auc),
-      ),
+  if (regimen.inputMode !== "reduction-only") {
+    form.append(
+      textField(id, "height", strings.labelHeight, strings.unitCm, strings.placeholderHeight, state.heightCm, (value) => {
+        state.heightCm = value;
+      }),
+      textField(id, "weight", strings.labelWeight, strings.unitKg, strings.placeholderWeight, state.weightKg, (value) => {
+        state.weightKg = value;
+      }),
+      textField(id, "age", strings.labelAge, strings.unitYears, strings.placeholderAge, state.ageYears, (value) => {
+        state.ageYears = value;
+      }),
     );
+    if (regimenUsesCrCl(regimen)) {
+      form.append(
+        textField(
+          id,
+          "creatinine",
+          strings.labelCreatinine,
+          strings.unitUmol,
+          strings.placeholderCreatinine,
+          state.creatinineUmolL,
+          (value) => {
+            state.creatinineUmolL = value;
+          },
+        ),
+      );
+    }
   }
-  aucBlock.append(aucGroup);
-  form.append(aucBlock);
+
+  if (regimen.defaultAuc != null) {
+    const aucBlock = el("div", { class: "auc-block" });
+    aucBlock.append(
+      el("span", { class: "field-label", id: "auc-label" }, strings.labelAuc),
+      el("span", { class: "hint" }, aucHintFor(id)),
+    );
+    const aucGroup = el("div", { class: "auc", role: "radiogroup", "aria-labelledby": "auc-label" });
+    for (let auc = CONSTANTS.aucMin; auc <= CONSTANTS.aucMax; auc += 1) {
+      const selected = state.auc === auc;
+      aucGroup.append(
+        el(
+          "button",
+          {
+            type: "button",
+            role: "radio",
+            "aria-checked": selected ? "true" : "false",
+            tabindex: selected ? "0" : "-1",
+            onClick: () => setAuc(id, auc),
+            onKeydown: (event) => onAucKey(id, auc, event),
+          },
+          String(auc),
+        ),
+      );
+    }
+    aucBlock.append(aucGroup);
+    form.append(aucBlock);
+  }
+
+  if (regimen.ecogDoses) {
+    const ecogBlock = el("div", {});
+    ecogBlock.append(el("span", { class: "field-label", id: "ecog-label" }, "ECOG"));
+    const ecogGroup = el("div", { class: "ecog", role: "radiogroup", "aria-labelledby": "ecog-label" });
+    for (const value of [0, 1, 2]) {
+      const selected = String(state.ecog) === String(value);
+      ecogGroup.append(
+        el(
+          "button",
+          {
+            type: "button",
+            role: "radio",
+            "aria-checked": selected ? "true" : "false",
+            tabindex: selected ? "0" : "-1",
+            onClick: () => setEcog(id, value),
+          },
+          String(value),
+        ),
+      );
+    }
+    ecogBlock.append(ecogGroup);
+    ecogBlock.append(el("p", { class: "note" }, regimen.ecogNote));
+    form.append(ecogBlock);
+  }
 
   const reduction = el("div", { class: "stack" });
   reduction.append(
@@ -558,11 +619,7 @@ function textField(regimenId, fieldId, label, unit, placeholder, value, assign) 
 }
 
 function drugToggles(regimen) {
-  const rows = [];
-  if (regimen.paclitaxelMgPerM2 != null) rows.push(["paclitaxel", strings.drugPaclitaxel]);
-  if (regimen.gemcitabineMgPerM2 != null) rows.push(["gemcitabine", strings.drugGemcitabine]);
-  rows.push(["carboplatin", strings.drugCarboplatin]);
-  return rows;
+  return reductionDrugs(regimen);
 }
 
 function selectPanel(id, key) {
@@ -596,8 +653,26 @@ function onAucKey(id, auc, event) {
   app.querySelectorAll(".auc button")[next - 1]?.focus();
 }
 
-function fieldsReady(state) {
-  return [state.heightCm, state.weightKg, state.ageYears, state.creatinineUmolL].every((value) => String(value).trim() !== "");
+function setEcog(id, value) {
+  session[id].ecog = value;
+  const buttons = [...app.querySelectorAll(".ecog button")];
+  buttons.forEach((button, index) => {
+    const selected = index === value;
+    button.setAttribute("aria-checked", selected ? "true" : "false");
+    button.tabIndex = selected ? 0 : -1;
+  });
+  paintOutcome(id);
+}
+
+function fieldsReady(id, state) {
+  const regimen = REGIMENS[id];
+  if (regimen.inputMode === "reduction-only") return true;
+  const required = [state.heightCm, state.weightKg, state.ageYears];
+  if (regimenUsesCrCl(regimen)) required.push(state.creatinineUmolL);
+  const base = required.every((value) => String(value).trim() !== "");
+  if (!base) return false;
+  if (regimen.ecogDoses && !["0", "1", "2"].includes(String(state.ecog))) return false;
+  return true;
 }
 
 function newPatient(id) {
@@ -633,7 +708,7 @@ function paintOutcome(id) {
 
   for (const input of app.querySelectorAll("input[aria-invalid]")) input.removeAttribute("aria-invalid");
 
-  if (!fieldsReady(state)) {
+  if (!fieldsReady(id, state)) {
     alerts.replaceChildren();
     working.replaceChildren(el("p", { class: "empty" }, strings.workingEmpty));
     body.replaceChildren(strings.resultPrompt);
@@ -647,12 +722,13 @@ function paintOutcome(id) {
     ageYears: state.ageYears,
     creatinineUmolL: state.creatinineUmolL,
     auc: state.auc,
+    ecog: state.ecog,
     reduce: { ...state.reduce },
   });
 
   if (!result.ok) {
     const list = el("ul", { class: "errors", role: "alert" });
-    const fieldIds = { heightCm: "height", weightKg: "weight", ageYears: "age", creatinineUmolL: "creatinine" };
+    const fieldIds = { heightCm: "height", weightKg: "weight", ageYears: "age", creatinineUmolL: "creatinine", ecog: "ecog-label" };
     for (const error of result.errors) {
       list.append(el("li", {}, error.message));
       const field = fieldIds[error.field];
@@ -673,6 +749,9 @@ function paintOutcome(id) {
   if (result.ageCheckWarning) {
     warnings.append(el("p", { class: "range-warn", role: "status" }, formatWorkingStep(result.ageCheckWarning)));
   }
+  if (result.creatinineFlag) {
+    warnings.append(el("p", { class: "range-warn", role: "status" }, result.creatinineFlag));
+  }
   alerts.replaceChildren(...warnings.childNodes);
   working.replaceChildren(renderResult(result));
   body.replaceChildren(...resultDoseNodes(result));
@@ -689,10 +768,10 @@ function resultDoseNodes(result) {
     const meta = el("span", { class: "result-meta" }, el("span", { class: "result-name" }, item.name));
     const schedule = scheduleLabel(item.days);
     if (schedule) meta.append(el("span", { class: "result-days" }, schedule));
-    nodes.push(el("div", { class: "result-line" }, meta, el("span", { class: "result-mg" }, doseMg(item.finalDoseMg))));
+    nodes.push(el("div", { class: "result-line" }, meta, el("span", { class: "result-mg" }, shownDose(item))));
     const next = calculated[index + 1];
     const beforeCarboplatin = !next || next.id === "carboplatin";
-    const bsaNote = capNoteText(result.bsa.warning);
+    const bsaNote = result.bsa ? capNoteText(result.bsa.warning) : "";
     if (item.id !== "carboplatin" && beforeCarboplatin && bsaNote) {
       nodes.push(el("p", { class: "result-cap", role: "status" }, bsaNote));
     }
@@ -719,7 +798,7 @@ function syncDockPadding() {
   if (!column || !dockEl) return;
   const gap = Math.ceil(dockEl.getBoundingClientRect().height) + 12;
   column.style.paddingBottom = `${gap}px`;
-  for (const input of document.querySelectorAll(".md-control input")) {
+  for (const input of document.querySelectorAll(".md-control input, .auc, .ecog")) {
     input.style.scrollMarginTop = "8rem";
     input.style.scrollMarginBottom = `${gap}px`;
   }
@@ -728,16 +807,17 @@ function syncDockPadding() {
   dockObserver = new ResizeObserver(() => {
     const next = Math.ceil(dockEl.getBoundingClientRect().height) + 12;
     column.style.paddingBottom = `${next}px`;
-    for (const input of document.querySelectorAll(".md-control input")) {
+    for (const input of document.querySelectorAll(".md-control input, .auc, .ecog")) {
       input.style.scrollMarginBottom = `${next}px`;
     }
   });
   dockObserver.observe(dockEl);
 }
 
-function scheduleLabel(days) {
-  if (!days || days === "Day 1" || days === "Day 8") return "";
-  return days;
+function shownDose(item) {
+  const amount = item.finalDoseText != null ? item.finalDoseText : item.finalDoseMg;
+  if (item.unit === "units") return `${amount} units`;
+  return doseMg(amount);
 }
 
 function referenceBlock(regimen) {
@@ -751,21 +831,28 @@ function renderResult(result) {
   const root = el("div", {});
   root.append(el("h2", {}, strings.resultTitle));
   const facts = el("dl", { class: "facts" });
-  const rows = [
-    [strings.factHeight, heightFact(result.inputs.heightCm)],
-    [strings.factWeight, weightFact(result.inputs.weightKg)],
-    [strings.factAge, ageFact(result.inputs.ageYears)],
-    [strings.factCreatinine, creatinineFact(result.inputs.creatinineUmolL)],
-    [strings.factAuc, String(result.inputs.auc)],
-  ];
-  for (const [term, detail] of rows) facts.append(el("dt", {}, term), el("dd", {}, detail));
-  root.append(facts);
+  const rows = [];
+  if (result.inputs.heightCm != null) rows.push([strings.factHeight, heightFact(result.inputs.heightCm)]);
+  if (result.inputs.weightKg != null) rows.push([strings.factWeight, weightFact(result.inputs.weightKg)]);
+  if (result.inputs.ageYears != null) rows.push([strings.factAge, ageFact(result.inputs.ageYears)]);
+  if (result.inputs.creatinineUmolL != null) {
+    rows.push([strings.factCreatinine, creatinineFact(result.inputs.creatinineUmolL)]);
+  }
+  if (result.inputs.auc != null) rows.push([strings.factAuc, String(result.inputs.auc)]);
+  if (result.inputs.ecog != null) rows.push(["ECOG", String(result.inputs.ecog)]);
+  if (rows.length) {
+    for (const [term, detail] of rows) facts.append(el("dt", {}, term), el("dd", {}, detail));
+    root.append(facts);
+  }
   if (result.aucRangeWarning) root.append(el("p", { class: "range-warn panel-block" }, result.aucRangeWarning));
   if (result.ageCheckWarning) root.append(el("p", { class: "range-warn panel-block" }, result.ageCheckWarning));
-  root.append(sectionFromSteps(strings.bsaTitle, result.bsa.steps, result.bsa.used, strings.bsaUnit));
-  const clearance = sectionFromSteps(strings.crclTitle, result.crcl.steps, result.crcl.display, strings.crclUnit);
-  if (result.crcl.zeroNote) clearance.append(el("p", { class: "warn panel-block", role: "alert" }, result.crcl.zeroNote));
-  root.append(clearance);
+  if (result.creatinineFlag) root.append(el("p", { class: "range-warn panel-block" }, result.creatinineFlag));
+  if (result.bsa) root.append(sectionFromSteps(strings.bsaTitle, result.bsa.steps, result.bsa.used, strings.bsaUnit));
+  if (result.crcl) {
+    const clearance = sectionFromSteps(strings.crclTitle, result.crcl.steps, result.crcl.display, strings.crclUnit);
+    if (result.crcl.zeroNote) clearance.append(el("p", { class: "warn panel-block", role: "alert" }, result.crcl.zeroNote));
+    root.append(clearance);
+  }
   root.append(el("h2", {}, strings.dosesTitle));
   const table = el("table", { class: "doses" });
   table.append(
@@ -831,7 +918,7 @@ function stepsBlock(steps) {
 function drugRows(item) {
   const body = el("tbody", {});
   const finalCell = item.calculated
-    ? el("td", { class: "num" }, doseMg(item.finalDoseMg))
+    ? el("td", { class: "num" }, shownDose(item))
     : el("td", { class: "unconfirmed" });
   const schedule = scheduleLabel(item.days);
   const basisCell = el("td", {}, el("div", {}, item.basis));
@@ -848,7 +935,9 @@ function drugRows(item) {
   const working = el("td", { colspan: "3" });
   working.append(stepsBlock(item.steps));
   if (item.reductionApplied && item.calculated) {
-    working.append(el("p", { class: "panel-block" }, reductionAppliedLine(item.fullDoseMg, item.finalDoseMg)));
+    const fullText = item.fullDoseText != null ? item.fullDoseText : item.fullDoseMg;
+    const finalText = item.finalDoseText != null ? item.finalDoseText : item.finalDoseMg;
+    working.append(el("p", { class: "panel-block" }, reductionAppliedLine(fullText, finalText, item.unit || "mg")));
   }
   body.append(el("tr", { class: "working" }, working));
   return body;

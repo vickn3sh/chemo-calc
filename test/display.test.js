@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { checkDose } from "../js/engine.js";
-import { calculatedDrugs, capNoteText, formatCapNote, formatWorkingStep } from "../js/display.js";
+import { calculatedDrugs, capNoteText, formatCapNote, formatWorkingStep, scheduleLabel } from "../js/display.js";
 
 const bsa =
   "BSA capped at 2.0 m² (decision D6, 10 Dec 2026). Uncapped BSA: 2.091650 m². Capped BSA used: 2.00 m².";
@@ -54,6 +54,14 @@ test("a BSA cap note is shown only when uncapped BSA is above 2.0, and 2.00 beco
   assert.equal(shown.includes("Uncapped BSA: 2.004 m²"), true);
   assert.equal(shown.includes("Capped BSA used: 2.00 m²"), true);
   assert.equal(shown.includes("Uncapped BSA: 2.00 m²"), false);
+});
+
+test("printed day text is kept, including Day 1 and Day 8", () => {
+  assert.equal(scheduleLabel("Day 1"), "Day 1");
+  assert.equal(scheduleLabel("Day 8"), "Day 8");
+  assert.equal(scheduleLabel("Day 6 or Day 8"), "Day 6 or Day 8");
+  assert.equal(scheduleLabel("Day 2"), "Day 2");
+  assert.equal(scheduleLabel(null), "");
 });
 
 test("only calculated drug rows are shown, and cap notes are not repeated above the fields", () => {

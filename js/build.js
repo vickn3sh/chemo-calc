@@ -1,4 +1,4 @@
 export const BUILD = Object.freeze({
-  version: "0.2.0",
-  date: "10 Dec 2026",
+  version: "0.3.0",
+  date: "11 Dec 2026",
 });

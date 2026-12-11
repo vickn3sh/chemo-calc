@@ -36,7 +36,7 @@ test("the screen does not store inputs and the new shell is cached", () => {
   assert.equal(app.includes("localStorage"), false);
   assert.equal(app.includes("sessionStorage"), false);
   assert.equal(app.includes('from "./strings.js"'), true);
-  assert.equal(worker.includes("hpp-dose-check-v7"), true);
+  assert.equal(worker.includes("hpp-dose-check-v10"), true);
   assert.equal(worker.includes("./js/display.js"), true);
   assert.equal(worker.includes("./fonts/IBMPlexSans-Regular.woff2"), true);
   assert.equal(worker.includes("./fonts/IBMPlexMono-Regular.woff2"), true);

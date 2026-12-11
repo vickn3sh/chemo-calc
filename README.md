@@ -2,13 +2,13 @@
 
 **For checking only – verify against the HPP/HSB protocol. Not for prescribing.**
 
-A free static checker for three chemotherapy regimens used by the Gynae-Oncology unit, Obstetrics & Gynaecology, Hospital Pulau Pinang. It checks a dose. It does not prescribe.
+A free static checker for the HPP gynae-oncology chemotherapy regimens used by the Gynae-Oncology unit, Obstetrics & Gynaecology, Hospital Pulau Pinang. It checks a dose. It does not prescribe.
 
 It is for checking only until pharmacy or the department signs it off for routine use. The same sentence is on every screen.
 
 It stores no patient data. The calculation runs in the browser. Nothing typed in is written to storage or sent anywhere.
 
-Decisions file: this README, under Formulas and Rule not confirmed. It records Outline v0.3, 10 Dec 2026, decisions D1–D28, and D29–D31 of 11 Dec 2026. The raw auditor table is `docs/audit_outputs_v3.md`. App version **0.2.0**.
+Decisions file: this README, under Formulas and Rule not confirmed, plus Phase 2 outline v1.1 (11 Dec 2026) and decisions D1–D47. The raw auditor table is `docs/audit_outputs_v3.md`. App version **0.3.0**.
 
 The numbers in the worked examples are test inputs, not clinical recommendations.
 
@@ -31,7 +31,7 @@ Asset paths, the manifest `start_url` and `scope`, and the service worker regist
 |---|---|---|---|
 | F08 | Paclitaxel (3 hours) / carboplatin, epithelial ovarian carcinoma | Paclitaxel 175 mg/m² on Day 1. Carboplatin on Day 1. | F08 p.1. Outline §5.3, regimen R9. |
 | F06 | Dose-dense weekly Paclitaxel / 3-weekly Carboplatin | Paclitaxel 80 mg/m² on Days 1, 8 and 15. Carboplatin on Day 1 only. | F06 pp.1–2. Outline §5.6, regimen R5. Included because HPP follows HSB protocols (D1). |
-| F15 | Gemcitabine / carboplatin, refractory epithelial ovarian cancer, sheet A | Gemcitabine 1000 mg/m² on Day 1. Carboplatin on Day 1. Day 8 is not calculated. | F15 p.1. Outline §5.3, regimen R11. |
+| F15 | Gemcitabine / carboplatin, refractory epithelial ovarian cancer, sheet A | Gemcitabine 1000 mg/m². Day 8 equals the Day 1 dose, calculated once (D32). Carboplatin on Day 1. | F15 p.1. |
 
 Other HPP forms are not in this version. Opening one does not produce a dose.
 
@@ -64,7 +64,7 @@ Square-root comparison is exact (height × weight compared with 14,400). It does
 
 In integers this is the same expression as `85 × (140 − age) × weight / (81 × creatinine)`, because 0.85 / 0.81 = 85 / 81 exactly. The screen still shows 0.85 and 0.81.
 
-Age has to be from 12 to 139 years before a dose is calculated (D29, 11 Dec 2026; this revises the age part of D26). Creatinine has to be from 10 to 1000 µmol/L. From age 12 to 17 the result shows a yellow warning: Check age: Cockcroft-Gault is validated in adults (D31). The dose is still calculated. From age 91 upward, the result shows a yellow Check age warning (D28): Cockcroft-Gault was derived in adults aged about 18–92 and may overestimate clearance in the very elderly. Age 18 to 90 has no age warning. The dose is still calculated.
+Age has to be from 16 to 139 years before a dose is calculated (D33, which revises D29). Creatinine has to be from 10 to 1000 µmol/L. When creatinine clearance is used, age 16–17 shows a yellow warning: Check age: Cockcroft-Gault is validated in adults. The dose is still calculated. Creatinine above 100 µmol/L shows: may require AUC reduction if not improving after hydration. The dose is still calculated, including at 121 µmol/L and above. There is no creatinine cap. From age 91 upward, the result shows a yellow Check age warning (D28). Age 18 to 90 has no age warning.
 
 ### Carboplatin
 
@@ -115,7 +115,7 @@ Hand-checked. The same numbers are asserted in `test/engine.test.js`.
 - Carboplatin = 5 × (25 + 1,700/27) = 11,875/27 = 439.814815… → **440 mg**. Not capped.
 - F08 paclitaxel = 175 × 1.63 = 285.25 → **285 mg**.
 - F06 paclitaxel = 80 × 1.63 = 130.40 → **130 mg** on Days 1, 8 and 15.
-- F15 gemcitabine = 1,000 × 1.63 = **1,630 mg** on Day 1. Day 8 is not calculated.
+- F15 gemcitabine = 1,000 × 1.63 = **1,630 mg**. Day 8 equals that Day 1 dose (D32).
 - The printed F06 formula would give 1.04 × 80 × 60 / 80 = 62.4, then 5 × (25 + 62.4) = 436.2 → 436 mg. This checker shows **440 mg**, not 436.
 
 With both 20% switches on for F08: paclitaxel 285.25 × 0.8 = 228.20 → **228 mg** (full dose 285 mg). Carboplatin 439.814815… × 0.8 = 351.851852… → **352 mg** (full dose 440 mg).
@@ -189,26 +189,26 @@ Settled for this build, and no longer shown as open:
 - 20% reduction is after the cap, then the dose is rounded (build instruction, 10 Dec 2026; outline open item 1).
 - BSA is capped, then rounded to 2 decimal places (same instruction; outline open item 2).
 - Default AUC is the printed value for that form (D25): F08 = 5, F06 = 4, F15 = 4.
-- Input window (D29, 11 Dec 2026): height 100–220 cm, weight 25–200 kg, age 12–139 years, creatinine 10–1000 µmol/L.
+- Input window (D33, revising D29): height 100–220 cm, weight 25–200 kg, age 16–139 years, creatinine 10–1000 µmol/L.
 - Cockcroft-Gault is rounded half up to one decimal place and that value is used in Calvert (D30, 11 Dec 2026).
-- Age 12–17 shows a yellow warning, Check age: Cockcroft-Gault is validated in adults, and the dose is still calculated (D31, 11 Dec 2026).
+- Age 16–17 shows a yellow warning when creatinine clearance is used: Check age: Cockcroft-Gault is validated in adults. The dose is still calculated (D33).
 - From age 91 upward, a yellow Check age warning is shown and the dose is still calculated (D28). Age 90 has no warning.
 - D23, confirmed 10 Dec 2026: when the 20% box is ticked, the reduction always applies, in the order calculate, then cap, then ×0.8, then round.
-- D24, confirmed 10 Dec 2026: an exact 0.5 mg is rounded half up.
+- Final mg rounding: under 50 mg, half up to 2 decimal places (49.995 mg → 50.00 mg). 50 mg or more, nearest whole mg, and an exact 0.5 mg rounds half up (D24).
 - AUC outside the printed range warns and still calculates (D27). F08’s printed range in this repo is AUC 5–7.
 
 ## Not in the engine
 
 | Decision or request | Where it stands |
 |---|---|
-| D4, D13 | F03 cisplatin 75 mg/m², and F04 dropped. Not Phase 1. |
+| D4, D47 | F03 cisplatin is 75 mg/m². F04 is included, with cisplatin 100 mg/m². |
 | D5 | Dilution and infusion volumes are reference text only. |
 | D8 | No AKI flag. No trigger value was given. |
 | D12, D19 | F14 blood-count table is F14 only. Not used for F15. |
 | D14 | No folinic-acid timing logic. |
-| D15 | Flat doses (bleomycin, methotrexate 50 mg, folinic acid, actinomycin-D) are not in Phase 1. |
+| D15 | Flat doses are calculated for the regimens that print them: bleomycin in units, methotrexate 50 mg, folinic acid 15 mg, actinomycin-D 0.5 mg. |
 | D16 | No cycle length and no cycle count. |
-| D18 | EMA-CO sheet is not in Phase 1. |
+| D40 | EMA (F13, methotrexate 300 mg/m²) and EMA-CO (F17, methotrexate 200 mg/m²) are separate regimens. |
 
 ## Privacy
 

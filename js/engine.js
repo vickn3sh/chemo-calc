@@ -27,11 +27,11 @@
 
 export const SPEC = Object.freeze({
   appName: "Dose Check",
-  appVersion: "0.2.0",
-  phase: "Phase 1",
-  outline: "Outline v0.3",
-  outlineDate: "10 Dec 2026",
-  versionStamp: "Outline v0.3, 10 Dec 2026",
+  appVersion: "0.3.0",
+  phase: "Phase 2",
+  outline: "Phase 2 outline v1.1",
+  outlineDate: "11 Dec 2026",
+  versionStamp: "Phase 2 outline v1.1, 11 Dec 2026",
 });
 
 /** Exact wording required on every screen. */
@@ -61,6 +61,11 @@ export const CONSTANTS = Object.freeze({
   /** Age at which this formula's (140 − age) term is zero. Not a clinical limit. */
   crclAgeTerm: 140,
   /**
+   * D33. Creatinine above this value (µmol/L) shows a non-blocking flag.
+   * The dose is still calculated. There is no creatinine cap at 121 (D8, D10, D38).
+   */
+  creatinineFlagAboveUmolL: 100,
+  /**
    * Hard input window. D26, 10 Dec 2026. Inclusive.
    * Outside this window, calculation is blocked. The formula itself is unchanged.
    */
@@ -68,22 +73,99 @@ export const CONSTANTS = Object.freeze({
   heightMaxCm: 220,
   weightMinKg: 25,
   weightMaxKg: 200,
-  ageMinYears: 12,
+  /** D33, 11 Dec 2026. Revises D29's lower bound (12 → 16). */
+  ageMinYears: 16,
   ageMaxYears: 139,
   creatinineMinUmolL: 10,
   creatinineMaxUmolL: 1000,
 });
 
+function drugMg(id, name, mgPerM2, days, extra = {}) {
+  return Object.freeze({
+    id,
+    name,
+    kind: "mgm2",
+    mgPerM2,
+    days,
+    unit: "mg",
+    reduceKey: extra.reduceKey || id,
+    basis: extra.basis || null,
+    extraNote: extra.extraNote || null,
+    sameAsDay1: extra.sameAsDay1 || null,
+  });
+}
+
+function drugFlat(id, name, amount, unit, days, reduceKey) {
+  return Object.freeze({
+    id,
+    name,
+    kind: "flat",
+    amount,
+    unit,
+    days,
+    reduceKey: reduceKey || id,
+  });
+}
+
+function drugCalvert(days) {
+  return Object.freeze({
+    id: "carboplatin",
+    name: "Carboplatin",
+    kind: "calvert",
+    days,
+    unit: "mg",
+    reduceKey: "carboplatin",
+  });
+}
+
+function drugEcog(id, name) {
+  return Object.freeze({
+    id,
+    name,
+    kind: "ecog",
+    days: null,
+    unit: "mg",
+    reduceKey: id,
+  });
+}
+
+function phase2(id, title, indication, source, extra) {
+  return Object.freeze({
+    id,
+    code: id,
+    title,
+    indication,
+    source,
+    sourceDetail: "",
+    printedAuc: extra.printedAuc ?? null,
+    printedAucLow: extra.printedAucLow ?? null,
+    printedAucHigh: extra.printedAucHigh ?? null,
+    defaultAuc: extra.defaultAuc ?? null,
+    paclitaxelMgPerM2: null,
+    gemcitabineMgPerM2: null,
+    paclitaxelDays: null,
+    carboplatinDays: null,
+    gemcitabineDays: null,
+    reference: extra.reference ?? Object.freeze([]),
+    notes: extra.notes ?? Object.freeze([]),
+    ecogDoses: extra.ecogDoses ?? null,
+    ecogNote: extra.ecogNote ?? null,
+    inputMode: extra.inputMode ?? null,
+    components: extra.components,
+  });
+}
+
 /**
- * Phase 1 regimens only (D17).
- * Dose figures are the printed mg/m² values from outline §5 and the source forms.
+ * Phase 1 regimens (D17) plus Phase 2.
+ * Dose figures are the printed values from the phase 2 outline and decisions D1–D47.
+ * F10 and F11 are not separate regimens: BEP is F09, methotrexate + folinic acid is F12.
  */
 export const REGIMENS = Object.freeze({
   F08: Object.freeze({
     id: "F08",
     code: "F08",
     title: "Paclitaxel / Carboplatin",
-    indication: "Epithelial ovarian carcinoma",
+    indication: "EPITHELIAL OVARIAN CARCINOMA\nPACLITAXEL (3 HOURS)\nCARBOPLATIN REGIME",
     source: "F08 p.1",
     sourceDetail: "",
     printedAuc: "AUC 5–7",
@@ -104,7 +186,7 @@ export const REGIMENS = Object.freeze({
     id: "F06",
     code: "F06",
     title: "Dose-dense weekly Paclitaxel / 3-weekly Carboplatin",
-    indication: "Dose-dense weekly paclitaxel with 3-weekly carboplatin",
+    indication: "DOSE DENSE WEEKLY PACLITAXEL (1 HOUR)\n3-WEEKLY CARBOPLATIN REGIME",
     source: "F06 pp.1–2",
     sourceDetail: "",
     printedAuc: "AUC 4–6",
@@ -129,7 +211,7 @@ export const REGIMENS = Object.freeze({
     id: "F15",
     code: "F15",
     title: "Gemcitabine / Carboplatin",
-    indication: "Refractory epithelial ovarian cancer (For A)",
+    indication: "Refractory Epithelial Ovarian Cancer\nGemcitabine\nCarboplatin Regimen (For A)",
     source: "F15 p.1",
     sourceDetail: "",
     printedAuc: "AUC 4",
@@ -142,14 +224,154 @@ export const REGIMENS = Object.freeze({
     gemcitabineMgPerM2: 1000,
     paclitaxelDays: null,
     carboplatinDays: "Day 1",
-    gemcitabineDays: "Day 1",
+    gemcitabineDays: "Days 1 and 8",
     reference: Object.freeze([
       "Gemcitabine dilution: 500 ml N/S over 1 hour.",
       "Carboplatin dilution: 250 ml N/S over 1 hour.",
     ]),
     notes: Object.freeze(["No blood-count based adjustment is made."]),
   }),
+  F01: phase2("F01", "Cisplatin", "ADVANCED CERVICAL CARCINOMA\nCisplatinum single agent", "F01 p.1", {
+    ecogDoses: Object.freeze({ 0: 100, 1: 75, 2: 50 }),
+    ecogNote: "ECOG 3–4: Possibility of abandoning Chemotherapy. No dose.",
+    components: Object.freeze([
+      drugEcog("cisplatin", "Cisplatin"),
+    ]),
+  }),
+  F02: phase2("F02", "Doxorubicin / Cisplatin", "CARCINOSARCOMA\nDOXORUBICIN IVB-CISPLATIN REGIME", "F02 p.1", {
+    components: Object.freeze([
+      drugMg("doxorubicin", "Doxorubicin", 50, "Day 1"),
+      drugMg("cisplatin", "Cisplatin", 75, "Day 1"),
+    ]),
+  }),
+  F03: phase2("F03", "Paclitaxel 24 h / Cisplatin 75 mg/m²", "CERVICAL CARCINOMA\nPACLITAXEL(24 hours)\nCISPLATIN(75mg/m2) REGIME", "F03 p.1", {
+    components: Object.freeze([
+      drugMg("paclitaxel", "Paclitaxel", 135, "Day 1"),
+      drugMg("cisplatin", "Cisplatin", 75, "Day 2"),
+    ]),
+  }),
+  F04: phase2("F04", "Paclitaxel 24 h / Cisplatin 100 mg/m²", "CERVICAL CARCINOMA\nPACLITAXEL(24 hours)\nCISPLATIN 100mg REGIME", "F04 p.1", {
+    components: Object.freeze([
+      drugMg("paclitaxel", "Paclitaxel", 135, "Day 1"),
+      drugMg("cisplatin", "Cisplatin", 100, "Day 2"),
+    ]),
+    reference: Object.freeze([
+      "IV PACLITAXEL ......mg (135mg/m²) in 500 ml N/S over 24 hours (TO USE NON PVC INFUSION SET)",
+      "IV Cisplatin .............mg (100mg/m²) in 500ml N/S over 24 hr",
+    ]),
+  }),
+  F05: phase2("F05", "Mitomycin C / 5-Fluorouracil", "CERVICAL CARCINOMA\nMITOMYCIN C\n5-FLUOROURACIL REGIME", "F05 p.1", {
+    components: Object.freeze([
+      drugMg("mitomycin", "Mitomycin C", 10, "Day 1"),
+      drugMg("fluorouracil", "5-Fluorouracil", 500, "Days 1, 2 and 3"),
+    ]),
+  }),
+  F07: phase2("F07", "Carboplatin", "Epithelial Ovarian Cancer\nCarboplatin regimen", "F07 p.1", {
+    printedAuc: "AUC 5–7",
+    printedAucLow: 5,
+    printedAucHigh: 7,
+    defaultAuc: 5,
+    components: Object.freeze([drugCalvert(null)]),
+  }),
+  F09: phase2("F09", "BEP", "GERM CELL TUMOUR OF THE OVARY\nBLEOMYCIN\nETOPOSIDE\nCISPLATIN (BEP) REGIME", "F09 p.1", {
+    components: Object.freeze([
+      drugMg("cisplatin", "Cisplatin", 20, "Days 1, 2, 3, 4 and 5"),
+      drugMg("etoposide", "Etoposide", 100, "Days 1, 2, 3, 4 and 5"),
+      drugFlat("bleomycin-15", "Bleomycin", "15", "units", "Day 1 and Day 2", "bleomycin"),
+      drugFlat("bleomycin-30", "Bleomycin", "30", "units", "Day 6 or Day 8", "bleomycin"),
+    ]),
+  }),
+  F12: phase2("F12", "Methotrexate / Folinic acid", "GESTATIONAL TROPHOBLASTIC DISEASE\nMETHOTREXATE AND FOLINIC ACID REGIME", "F12 p.1", {
+    inputMode: "reduction-only",
+    components: Object.freeze([
+      drugFlat("methotrexate", "Methotrexate", "50", "mg", "Days 1, 3, 5, 7 and 9"),
+      drugFlat("folinic", "Folinic acid", "15", "mg", "Days 2, 4, 6, 8 and 10"),
+    ]),
+  }),
+  F13: phase2("F13", "EMA", "GESTATIONAL TROPHOBLASTIC DISEASES\nETOPOSIDE\nMETHOTREXATE\nD-ACTINOMYCIN (EMA)", "F13 p.1", {
+    components: Object.freeze([
+      drugMg("etoposide", "Etoposide", 100, "Days 1 and 2"),
+      drugMg("methotrexate", "Methotrexate", 300, "Day 1"),
+      drugFlat("actinomycin", "Actinomycin-D", "0.5", "mg", "Days 1 and 2"),
+      drugFlat("folinic", "Folinic acid", "15", "mg", "Day 2"),
+    ]),
+  }),
+  F14: phase2("F14", "Gemcitabine", "Refractory Epithelial Ovarian Cancer\nGemcitabine Regimen", "F14 p.1", {
+    components: Object.freeze([
+      drugMg("gemcitabine", "Gemcitabine", 1000, "Days 1 and 8", {
+        extraNote: "The ANC/platelet table is not used.",
+        sameAsDay1: "Day 8 equals this Day 1 dose.",
+      }),
+    ]),
+    notes: Object.freeze(["The ANC/platelet table is not used."]),
+  }),
+  F16: phase2("F16", "Paclitaxel / Carboplatin", "UTERINE PAPILLARY SEROUS CARCINOMA\nPACLITAXEL (3 HOURS)\nCARBOPLATIN REGIME", "F16 p.1", {
+    printedAuc: "AUC 5–7",
+    printedAucLow: 5,
+    printedAucHigh: 7,
+    defaultAuc: 5,
+    components: Object.freeze([
+      drugMg("paclitaxel", "Paclitaxel", 175, "Day 1"),
+      drugCalvert("Day 1"),
+    ]),
+  }),
+  F17: phase2("F17", "EMA-CO", "GESTATIONAL TROPHOBLASTIC DISEASES : EMA-CO REGIME (HIGH RISK)\nETOPOSIDE\nMETHOTREXATE\nD-ACTINOMYCIN (EMA)\nCYCLOPHOSPHAMIDE\nVINCRISTINE (CO)", "F17 p.1", {
+    components: Object.freeze([
+      drugMg("etoposide", "Etoposide", 100, "Days 1 and 2"),
+      drugMg("methotrexate", "Methotrexate", 200, "Day 1"),
+      drugFlat("actinomycin", "Actinomycin-D", "0.5", "mg", "Days 1 and 2"),
+      drugFlat("folinic", "Folinic acid", "15", "mg", "Day 2 and Day 3"),
+      drugMg("vincristine", "Vincristine", 1, "Day 8", { basis: "1.0 mg/m²" }),
+      drugMg("cyclophosphamide", "Cyclophosphamide", 600, "Day 8"),
+    ]),
+    notes: Object.freeze(["Handwritten notes on the dactinomycin and vincristine rows do not change the dose."]),
+  }),
 });
+
+/** Home and About order. GTD block: methotrexate + folinic acid, EMA, EMA-CO, BEP. */
+export const REGIMEN_ORDER = Object.freeze([
+  "F01", "F02", "F03", "F04", "F05", "F06", "F07", "F08",
+  "F14", "F15", "F16",
+  "F12", "F13", "F17", "F09",
+]);
+
+export function reductionDrugs(regimen) {
+  if (regimen.components) {
+    const rows = [];
+    const seen = new Set();
+    for (const component of regimen.components) {
+      const key = component.reduceKey || component.id;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      rows.push(Object.freeze([key, component.name]));
+    }
+    return rows;
+  }
+  const rows = [];
+  if (regimen.paclitaxelMgPerM2 != null) rows.push(Object.freeze(["paclitaxel", "Paclitaxel"]));
+  if (regimen.gemcitabineMgPerM2 != null) rows.push(Object.freeze(["gemcitabine", "Gemcitabine"]));
+  rows.push(Object.freeze(["carboplatin", "Carboplatin"]));
+  return rows;
+}
+
+function hasDrugId(regimen, id) {
+  if (regimen.components) return regimen.components.some((item) => (item.reduceKey || item.id) === id);
+  if (id === "paclitaxel") return regimen.paclitaxelMgPerM2 != null;
+  if (id === "gemcitabine") return regimen.gemcitabineMgPerM2 != null;
+  if (id === "carboplatin") return !regimen.components;
+  return false;
+}
+
+export function regimenHasDrug(regimen, id) {
+  return hasDrugId(regimen, id);
+}
+
+/** Carboplatin regimens are the only ones that use Cockcroft-Gault. */
+export function regimenUsesCrCl(regimen) {
+  if (!regimen) return false;
+  if (regimen.components) return regimen.components.some((item) => item.kind === "calvert");
+  return true;
+}
 
 /** D23 confirmed 10 Dec 2026. Order is calculate, cap, ×0.8, then round. */
 export const REDUCTION_ORDER_NOTE =
@@ -326,6 +548,18 @@ export function parsePositiveDecimal(raw, label) {
   return { ok: true, rat, text };
 }
 
+function parseEcog(raw, doses) {
+  if (raw === null || raw === undefined || String(raw).trim() === "") {
+    return { ok: false, message: "ECOG is missing." };
+  }
+  const text = String(raw).trim();
+  if (!Object.prototype.hasOwnProperty.call(doses, text)) {
+    return { ok: false, message: "ECOG must be 0, 1 or 2." };
+  }
+  const value = Number(text);
+  return { ok: true, value, mgPerM2: doses[text] };
+}
+
 function parseAuc(raw) {
   if (raw === null || raw === undefined || String(raw).trim() === "") {
     return { ok: false, message: "AUC is missing." };
@@ -451,22 +685,73 @@ function isReductionOn(value) {
   return value === true;
 }
 
-function mgDrug({ id, name, mgPerM2, days, source, bsaUsed, reduce }) {
+/**
+ * Final milligram rounding, clinician rule 11 Dec 2026.
+ * Uses the unrounded final dose after any carboplatin cap and any 20% reduction.
+ * Under 50 mg: half up to 2 decimal places (0.01 mg).
+ * 50 mg or more: half up to a whole mg (D24).
+ * Exactly 50 mg is the whole-mg side. 49.995 mg is still under 50 mg, so it
+ * stays at 2 decimal places and half-up rounds to 50.00 mg.
+ */
+function roundFinalMgRat(rat) {
+  const under50 = intRat(50).gt(rat);
+  if (under50) {
+    const rounded = roundRat(rat, 2);
+    const shown = formatExact(rat);
+    const rule = rounded.halfway
+      ? `${shown} mg is under 50 mg, so it stays at 2 decimal places and rounds half up to ${rounded.text} mg.`
+      : `Unrounded final dose is under 50 mg, so rounded half up to 2 decimal places: ${rounded.text} mg.`;
+    return { text: rounded.text, halfway: rounded.halfway, places: 2, rule };
+  }
+  const rounded = roundRat(rat, 0);
+  const rule = rounded.halfway
+    ? null
+    : `Rounded to the nearest whole mg: ${rounded.text} mg`;
+  return { text: rounded.text, halfway: rounded.halfway, places: 0, rule };
+}
+
+/** Decimal-string entry for tests and callers that do not already hold a rational. */
+export function roundFinalMgDose(decimalText) {
+  const parsed = parsePositiveDecimal(decimalText, "Dose");
+  if (!parsed.ok) {
+    throw new Error(parsed.message);
+  }
+  return roundFinalMgRat(parsed.rat);
+}
+
+function appendMgRounding(steps, ruleNotes, rat, result, beforePlaces) {
+  if (result.places === 2) {
+    steps.push(result.rule);
+    ruleNotes.push(result.rule);
+    return;
+  }
+  if (result.halfway) {
+    const note = halfwayNote(`${roundRat(rat, beforePlaces).text} mg`, result.text);
+    steps.push(note);
+    ruleNotes.push(note);
+    return;
+  }
+  steps.push(result.rule);
+}
+
+function mgDrug({ id, name, mgPerM2, days, source, bsaUsed, reduce, basisLabel, extraNote }) {
   const unrounded = intRat(mgPerM2).mul(bsaUsed);
-  const fullRounded = roundRat(unrounded, 0);
+  const fullResult = roundFinalMgRat(unrounded);
   const reductionApplied = isReductionOn(reduce);
   const afterReduction = reductionApplied ? unrounded.mul(new Rat(4n, 5n)) : unrounded;
-  const finalRounded = reductionApplied ? roundRat(afterReduction, 0) : fullRounded;
+  const finalResult = reductionApplied ? roundFinalMgRat(afterReduction) : fullResult;
   const unroundedText = roundRat(unrounded, 2);
+  const label = basisLabel || `${mgPerM2} mg/m²`;
   const steps = [
-    `${mgPerM2} mg/m² × ${formatRatFixed(bsaUsed, 2)} m² = ${unroundedText.text} mg`,
+    `${label} × ${formatRatFixed(bsaUsed, 2)} m² = ${unroundedText.text} mg`,
   ];
-  if (id === "gemcitabine") {
+  if (id === "gemcitabine" && !extraNote) {
     steps.push(
       "The dose is not adjusted based on blood counts.",
     );
   } else {
     steps.push("No further cap is stated for this drug. The BSA cap, if it applied, is already in the BSA used above.");
+    if (extraNote) steps.push(extraNote);
   }
   const ruleNotes = [];
   if (reductionApplied) {
@@ -475,21 +760,15 @@ function mgDrug({ id, name, mgPerM2, days, source, bsaUsed, reduce }) {
       `20% dose reduction applied to the dose above: ${unroundedText.text} × 0.8 = ${reducedText.text} mg`,
     );
     steps.push(REDUCTION_ORDER_NOTE);
-    steps.push(`Full dose without the reduction, rounded: ${fullRounded.text} mg`);
+    steps.push(`Full dose without the reduction, rounded: ${fullResult.text} mg`);
     ruleNotes.push(REDUCTION_ORDER_NOTE);
   } else {
     steps.push("20% dose reduction: off");
   }
-  if (finalRounded.halfway) {
-    const note = halfwayNote(`${roundRat(afterReduction, 2).text} mg`, finalRounded.text);
-    steps.push(note);
-    ruleNotes.push(note);
-  } else {
-    steps.push(`Rounded to the nearest whole mg: ${finalRounded.text} mg`);
-  }
-  if (fullRounded.halfway && reductionApplied) {
+  appendMgRounding(steps, ruleNotes, afterReduction, finalResult, 2);
+  if (fullResult.halfway && reductionApplied && fullResult.places === 0) {
     ruleNotes.push(
-      halfwayNote(`${unroundedText.text} mg`, fullRounded.text) +
+      halfwayNote(`${unroundedText.text} mg`, fullResult.text) +
         " This halfway value is the full dose, before the reduction.",
     );
   }
@@ -497,17 +776,20 @@ function mgDrug({ id, name, mgPerM2, days, source, bsaUsed, reduce }) {
     id,
     name,
     calculated: true,
-    basis: `${mgPerM2} mg/m²`,
+    basis: label,
     days,
     source,
     steps,
-    fullDoseMg: Number(fullRounded.text),
+    unit: "mg",
+    fullDoseMg: Number(fullResult.text),
+    fullDoseText: fullResult.text,
     fullUnrounded: unroundedText.text,
-    fullHalfway: fullRounded.halfway,
+    fullHalfway: fullResult.halfway,
     reductionApplied,
     reducedUnrounded: reductionApplied ? roundRat(afterReduction, 2).text : null,
-    finalDoseMg: Number(finalRounded.text),
-    finalHalfway: finalRounded.halfway,
+    finalDoseMg: Number(finalResult.text),
+    finalDoseText: finalResult.text,
+    finalHalfway: finalResult.halfway,
     capWarning: null,
     ruleNotes,
   };
@@ -538,15 +820,24 @@ function creatinineClearance(age, weight, creatinine) {
 
 /**
  * Non-blocking age warnings. The dose is still calculated.
- * D31, 11 Dec 2026: age 12–17 (below 18).
+ * D33, 11 Dec 2026: age 16–17, and only when creatinine clearance is used.
  * D28: age over 90. Age 90 has no warning.
  */
-export function ageCheckWarning(ageRat) {
+export function ageCheckWarning(ageRat, usesCrCl = true) {
+  if (!usesCrCl) return null;
   if (aboveInt(ageRat, 90)) {
     return "Check age. Cockcroft-Gault was derived in adults aged about 18–92 and may overestimate clearance in the very elderly. The dose is still calculated.";
   }
-  if (!belowInt(ageRat, 12) && belowInt(ageRat, 18)) {
+  if (!belowInt(ageRat, CONSTANTS.ageMinYears) && belowInt(ageRat, 18)) {
     return "Check age: Cockcroft-Gault is validated in adults.";
+  }
+  return null;
+}
+
+/** D33. Exact flag text. The dose is still calculated. No cap at 121 µmol/L. */
+export function creatinineAbove100Flag(creatinineRat) {
+  if (creatinineRat.gt(intRat(CONSTANTS.creatinineFlagAboveUmolL))) {
+    return "may require AUC reduction if not improving after hydration";
   }
   return null;
 }
@@ -592,7 +883,7 @@ function inputLimitError(rat, kind) {
   }
   if (kind === "age") {
     if (belowInt(rat, CONSTANTS.ageMinYears) || aboveInt(rat, CONSTANTS.ageMaxYears)) {
-      return "Age must be from 12 to 139 years.";
+      return `Age must be from ${CONSTANTS.ageMinYears} to ${CONSTANTS.ageMaxYears} years.`;
     }
   }
   if (kind === "creatinine") {
@@ -606,8 +897,295 @@ function inputLimitError(rat, kind) {
   return null;
 }
 
+function assembleBsa(height, weight) {
+  const rawDisplay = roundBsaSqrt(height, weight, 6);
+  const capApplied = bsaExceedsCap(height, weight);
+  let usedScaled;
+  let bsaHalfway = false;
+  if (capApplied) usedScaled = 200n;
+  else {
+    const rounded = roundBsaSqrt(height, weight, 2);
+    usedScaled = rounded.scaled;
+    bsaHalfway = rounded.halfway;
+  }
+  const bsaUsed = new Rat(usedScaled, 100n);
+  const product = height.mul(weight);
+  const steps = [
+    `BSA = √(${formatExact(height)} × ${formatExact(weight)} / 3600) = ${formatScaled(rawDisplay.scaled, 6)} m²`,
+  ];
+  let warning = null;
+  if (capApplied) {
+    warning =
+      `BSA capped at 2.0 m² (decision D6, 10 Dec 2026). ` +
+      `Uncapped BSA: ${formatScaled(rawDisplay.scaled, 6)} m². ` +
+      `Capped BSA used: ${formatScaled(usedScaled, 2)} m².`;
+    steps.push(
+      `${formatExact(height)} × ${formatExact(weight)} = ${formatExact(product)}, which is above 14400, so the calculated BSA is above 2.0 m².`,
+    );
+    steps.push(warning);
+    steps.push(
+      "The cap is applied to the unrounded BSA, then the capped value is rounded to 2 decimal places (Phase 1 build instruction, 10 Dec 2026).",
+    );
+  } else {
+    steps.push(`${formatExact(height)} × ${formatExact(weight)} = ${formatExact(product)}.`);
+    if (bsaHalfway) {
+      steps.push(
+        `Rule not confirmed. The calculated BSA is exactly halfway between two 2-decimal values. D11 does not say which way a halfway value goes. Rounded half up to ${formatScaled(usedScaled, 2)} m².`,
+      );
+    } else {
+      steps.push(`Rounded to 2 decimal places: ${formatScaled(usedScaled, 2)} m². This is the BSA used for dosing.`);
+    }
+  }
+  return {
+    rawDisplay: formatScaled(rawDisplay.scaled, 6),
+    used: formatScaled(usedScaled, 2),
+    capApplied,
+    halfway: bsaHalfway,
+    warning,
+    steps,
+    bsaUsed,
+  };
+}
+
+function assembleCrcl(age, weight, creatinine) {
+  const crclRaw = creatinineClearance(age, weight, creatinine);
+  const crclRounded = roundRat(crclRaw, 1);
+  const crcl = new Rat(BigInt(crclRounded.scaled), 10n);
+  const steps = [
+    `CrCl = 0.85 × (140 − ${formatExact(age)}) × ${formatExact(weight)} / (0.81 × ${formatExact(creatinine)}) = ${crclRounded.text} mL/min`,
+    "Cockcroft Gault formula used.",
+    "Round to one decimal place",
+  ];
+  const zeroNote = crcl.isZero()
+    ? "Creatinine clearance calculated as 0 mL/min. The protocol does not reject this result. Verify the age and the creatinine before checking the carboplatin dose."
+    : null;
+  return {
+    display: crclRounded.text,
+    exact: parts(crcl),
+    capApplied: false,
+    zero: crcl.isZero(),
+    zeroNote,
+    steps,
+    crcl,
+  };
+}
+
+function makeCarboplatinDrug({ aucValue, crcl, reduce, days, source }) {
+  const calvert = intRat(aucValue).mul(intRat(25).add(crcl));
+  const carboCap = intRat(CONSTANTS.carboplatinCapMg);
+  const carboCapApplied = calvert.gt(carboCap);
+  const afterCap = carboCapApplied ? carboCap : calvert;
+  const carboReduction = isReductionOn(reduce);
+  const afterReduction = carboReduction ? afterCap.mul(new Rat(4n, 5n)) : afterCap;
+  const fullResult = roundFinalMgRat(afterCap);
+  const finalResult = carboReduction ? roundFinalMgRat(afterReduction) : fullResult;
+  const calvertDisplay = roundRat(calvert, 6);
+  const steps = [`Calvert: ${aucValue} × (25 + CrCl) = ${calvertDisplay.text} mg`];
+  let capWarning = null;
+  if (carboCapApplied) {
+    capWarning =
+      `Carboplatin capped at 700 mg (decision D7, 10 Dec 2026). ` +
+      `Uncapped dose: ${calvertDisplay.text} mg. Capped dose: 700 mg.`;
+    steps.push(capWarning);
+  } else {
+    steps.push("This is not above 700 mg, so the carboplatin cap is not applied.");
+  }
+  const ruleNotes = [];
+  if (carboReduction) {
+    steps.push(
+      `20% dose reduction applied to the capped dose: ${displayMg(afterCap)} × 0.8 = ${displayMg(afterReduction)} mg`,
+    );
+    steps.push(REDUCTION_ORDER_NOTE);
+    ruleNotes.push(REDUCTION_ORDER_NOTE);
+    steps.push(`Full dose without the reduction, rounded: ${fullResult.text} mg`);
+  } else {
+    steps.push("20% dose reduction: off");
+  }
+  appendMgRounding(steps, ruleNotes, afterReduction, finalResult, 6);
+  return {
+    id: "carboplatin",
+    name: "Carboplatin",
+    calculated: true,
+    basis: `AUC ${aucValue} × (25 + CrCl)`,
+    days,
+    source,
+    steps,
+    unit: "mg",
+    fullDoseMg: Number(fullResult.text),
+    fullDoseText: fullResult.text,
+    fullUnrounded: roundRat(afterCap, 6).text,
+    fullHalfway: fullResult.halfway,
+    reductionApplied: carboReduction,
+    reducedUnrounded: carboReduction ? roundRat(afterReduction, 6).text : null,
+    finalDoseMg: Number(finalResult.text),
+    finalDoseText: finalResult.text,
+    finalHalfway: finalResult.halfway,
+    capWarning,
+    ruleNotes,
+    exact: { calvert: parts(calvert), afterCap: parts(afterCap) },
+  };
+}
+
+function buildFlatDrug({ id, name, amount, unit, days, source, reduce }) {
+  const parsed = parsePositiveDecimal(amount, name);
+  const unrounded = parsed.rat;
+  const reductionApplied = isReductionOn(reduce);
+  const after = reductionApplied ? unrounded.mul(new Rat(4n, 5n)) : unrounded;
+  const steps = [`Flat dose ${formatExact(unrounded)} ${unit}, not scaled by BSA.`];
+  const ruleNotes = [];
+  if (reductionApplied) {
+    steps.push(`20% dose reduction applied: ${formatExact(unrounded)} × 0.8 = ${formatExact(after)} ${unit}`);
+    steps.push(REDUCTION_ORDER_NOTE);
+    steps.push(`Full dose without the reduction: ${formatExact(unrounded)} ${unit}`);
+    ruleNotes.push(REDUCTION_ORDER_NOTE);
+  } else {
+    steps.push("20% dose reduction: off");
+  }
+  let finalText;
+  let fullText;
+  if (unit === "mg") {
+    const fullResult = roundFinalMgRat(unrounded);
+    const finalResult = reductionApplied ? roundFinalMgRat(after) : fullResult;
+    appendMgRounding(steps, ruleNotes, after, finalResult, 2);
+    finalText = finalResult.text;
+    fullText = fullResult.text;
+  } else {
+    finalText = formatExact(after);
+    fullText = formatExact(unrounded);
+    steps.push("Displayed as whole units. The under-50 mg rounding rule applies to milligram doses only.");
+  }
+  return {
+    id,
+    name,
+    calculated: true,
+    basis: unit === "mg" ? `${formatExact(unrounded)} mg` : `${formatExact(unrounded)} ${unit}`,
+    days,
+    source,
+    steps,
+    unit,
+    fullDoseMg: Number(fullText),
+    fullDoseText: fullText,
+    fullUnrounded: formatExact(unrounded),
+    fullHalfway: false,
+    reductionApplied,
+    reducedUnrounded: reductionApplied ? formatExact(after) : null,
+    finalDoseMg: Number(finalText),
+    finalDoseText: finalText,
+    finalHalfway: false,
+    capWarning: null,
+    ruleNotes,
+  };
+}
+
+function checkComponents(regimen, parsed) {
+  const { height, weight, age, creatinine, auc, ecog, reduce } = parsed;
+  const needsBsa = regimen.components.some((item) => item.kind === "mgm2" || item.kind === "ecog");
+  const needsCrcl = regimen.components.some((item) => item.kind === "calvert");
+  const bsa = needsBsa ? assembleBsa(height.rat, weight.rat) : null;
+  const crcl = needsCrcl ? assembleCrcl(age.rat, weight.rat, creatinine.rat) : null;
+  const drugs = [];
+  for (const component of regimen.components) {
+    const reduceFlag = reduce[component.reduceKey || component.id];
+    let drug;
+    if (component.kind === "mgm2" || component.kind === "ecog") {
+      const mgPerM2 = component.kind === "ecog" ? ecog.mgPerM2 : component.mgPerM2;
+      drug = mgDrug({
+        id: component.id,
+        name: component.name,
+        mgPerM2,
+        days: component.days,
+        source: regimen.source,
+        bsaUsed: bsa.bsaUsed,
+        reduce: reduceFlag,
+        basisLabel: component.basis || `${mgPerM2} mg/m²`,
+        extraNote: component.extraNote,
+      });
+    } else if (component.kind === "flat") {
+      drug = buildFlatDrug({
+        id: component.id,
+        name: component.name,
+        amount: component.amount,
+        unit: component.unit,
+        days: component.days,
+        source: regimen.source,
+        reduce: reduceFlag,
+      });
+    } else if (component.kind === "calvert") {
+      drug = makeCarboplatinDrug({
+        aucValue: auc.value,
+        crcl: crcl.crcl,
+        reduce: reduceFlag,
+        days: component.days,
+        source: regimen.source,
+      });
+    }
+    if (component.sameAsDay1) drug.steps.push(component.sameAsDay1);
+    drugs.push(drug);
+  }
+  const ruleNotConfirmed = [];
+  if (bsa?.halfway) ruleNotConfirmed.push(OPEN_BY_ID.get("halfway"));
+  for (const drug of drugs) {
+    for (const note of drug.ruleNotes) {
+      if (note.startsWith("Rule not confirmed")) ruleNotConfirmed.push(note);
+    }
+  }
+  const reduceOut = {};
+  for (const [key] of reductionDrugs(regimen)) reduceOut[key] = isReductionOn(reduce[key]);
+  return {
+    ok: true,
+    regimen: {
+      id: regimen.id,
+      code: regimen.code,
+      title: regimen.title,
+      indication: regimen.indication,
+      source: regimen.source,
+      sourceDetail: regimen.sourceDetail,
+      printedAuc: regimen.printedAuc,
+      versionStamp: SPEC.versionStamp,
+    },
+    inputs: {
+      heightCm: height ? formatExact(height.rat) : null,
+      weightKg: weight ? formatExact(weight.rat) : null,
+      ageYears: age ? formatExact(age.rat) : null,
+      creatinineUmolL: creatinine?.rat ? formatExact(creatinine.rat) : null,
+      auc: auc.value,
+      ecog: ecog.value,
+      reduce: reduceOut,
+    },
+    bsa: bsa
+      ? {
+          rawDisplay: bsa.rawDisplay,
+          used: bsa.used,
+          capApplied: bsa.capApplied,
+          halfway: bsa.halfway,
+          warning: bsa.warning,
+          steps: bsa.steps,
+        }
+      : null,
+    crcl: crcl
+      ? {
+          display: crcl.display,
+          exact: crcl.exact,
+          capApplied: crcl.capApplied,
+          zero: crcl.zero,
+          zeroNote: crcl.zeroNote,
+          steps: crcl.steps,
+        }
+      : null,
+    drugs,
+    reference: regimen.reference,
+    notes: regimen.notes,
+    ruleNotConfirmed,
+    aucRangeWarning: needsCrcl ? aucRangeWarning(regimen.id, auc.value) : null,
+    ageCheckWarning: age ? ageCheckWarning(age.rat, needsCrcl) : null,
+    creatinineFlag: needsCrcl && creatinine?.rat ? creatinineAbove100Flag(creatinine.rat) : null,
+    banner: BANNER,
+    versionStamp: SPEC.versionStamp,
+  };
+}
+
 /**
- * Check one Phase 1 regimen.
+ * Check one regimen.
  *
  * @param {string} regimenId  "F08" | "F06" | "F15"
  * @param {object} input
@@ -627,30 +1205,46 @@ export function checkDose(regimenId, input) {
       errors: [
         {
           field: "regimen",
-          message: "This regimen is not in Phase 1. No dose is calculated.",
+          message: "This regimen is not in this checker. No dose is calculated.",
         },
       ],
     };
   }
 
   const source = input ?? {};
+  if (regimen.inputMode === "reduction-only") {
+    return checkComponents(regimen, {
+      height: null,
+      weight: null,
+      age: null,
+      creatinine: null,
+      auc: { ok: true, value: null },
+      ecog: { ok: true, value: null, mgPerM2: null },
+      reduce: source.reduce ?? {},
+    });
+  }
   const errors = [];
+  const needsAuc = regimenUsesCrCl(regimen);
   const height = parsePositiveDecimal(source.heightCm, "Height");
   const weight = parsePositiveDecimal(source.weightKg, "Weight");
   const age = parsePositiveDecimal(source.ageYears, "Age");
-  const creatinine = parsePositiveDecimal(source.creatinineUmolL, "Creatinine");
-  const auc = parseAuc(source.auc);
+  const creatinine = needsAuc
+    ? parsePositiveDecimal(source.creatinineUmolL, "Creatinine")
+    : { ok: true, rat: null };
+  const auc = needsAuc ? parseAuc(source.auc) : { ok: true, value: null };
+  const ecog = regimen.ecogDoses ? parseEcog(source.ecog, regimen.ecogDoses) : { ok: true, value: null, mgPerM2: null };
   if (!height.ok) errors.push({ field: "heightCm", message: height.message });
   if (!weight.ok) errors.push({ field: "weightKg", message: weight.message });
   if (!age.ok) errors.push({ field: "ageYears", message: age.message });
-  if (!creatinine.ok) errors.push({ field: "creatinineUmolL", message: creatinine.message });
+  if (needsAuc && !creatinine.ok) errors.push({ field: "creatinineUmolL", message: creatinine.message });
   if (!auc.ok) errors.push({ field: "auc", message: auc.message });
+  if (!ecog.ok) errors.push({ field: "ecog", message: ecog.message });
   if (errors.length > 0) return { ok: false, errors };
 
   const heightLimit = inputLimitError(height.rat, "height");
   const weightLimit = inputLimitError(weight.rat, "weight");
   const ageLimit = inputLimitError(age.rat, "age");
-  const creatinineLimit = inputLimitError(creatinine.rat, "creatinine");
+  const creatinineLimit = needsAuc ? inputLimitError(creatinine.rat, "creatinine") : null;
   if (heightLimit) errors.push({ field: "heightCm", message: heightLimit });
   if (weightLimit) errors.push({ field: "weightKg", message: weightLimit });
   if (ageLimit) errors.push({ field: "ageYears", message: ageLimit });
@@ -671,6 +1265,9 @@ export function checkDose(regimenId, input) {
   }
 
   const reduce = source.reduce ?? {};
+  if (regimen.components) {
+    return checkComponents(regimen, { height, weight, age, creatinine, auc, ecog, reduce });
+  }
   const rawDisplay = roundBsaSqrt(height.rat, weight.rat, 6);
   const capApplied = bsaExceedsCap(height.rat, weight.rat);
   let usedScaled;
@@ -734,8 +1331,8 @@ export function checkDose(regimenId, input) {
   const afterCap = carboCapApplied ? carboCap : calvert;
   const carboReduction = isReductionOn(reduce.carboplatin);
   const afterReduction = carboReduction ? afterCap.mul(new Rat(4n, 5n)) : afterCap;
-  const fullRounded = roundRat(afterCap, 0);
-  const finalRounded = carboReduction ? roundRat(afterReduction, 0) : fullRounded;
+  const fullResult = roundFinalMgRat(afterCap);
+  const finalResult = carboReduction ? roundFinalMgRat(afterReduction) : fullResult;
   const calvertDisplay = roundRat(calvert, 6);
   const carboSteps = [
     `Calvert: ${auc.value} × (25 + CrCl) = ${calvertDisplay.text} mg`,
@@ -756,50 +1353,48 @@ export function checkDose(regimenId, input) {
     );
     carboSteps.push(REDUCTION_ORDER_NOTE);
     carboRuleNotes.push(REDUCTION_ORDER_NOTE);
-    carboSteps.push(`Full dose without the reduction, rounded: ${fullRounded.text} mg`);
+    carboSteps.push(`Full dose without the reduction, rounded: ${fullResult.text} mg`);
   } else {
     carboSteps.push("20% dose reduction: off");
   }
-  if (finalRounded.halfway) {
-    const note = halfwayNote(`${roundRat(afterReduction, 6).text} mg`, finalRounded.text);
-    carboSteps.push(note);
-    carboRuleNotes.push(note);
-  } else {
-    carboSteps.push(`Rounded to the nearest whole mg: ${finalRounded.text} mg`);
-  }
-  if (fullRounded.halfway && carboReduction) {
+  appendMgRounding(carboSteps, carboRuleNotes, afterReduction, finalResult, 6);
+  if (fullResult.halfway && carboReduction && fullResult.places === 0) {
     carboRuleNotes.push(
-      halfwayNote(`${roundRat(afterCap, 6).text} mg`, fullRounded.text) +
+      halfwayNote(`${roundRat(afterCap, 6).text} mg`, fullResult.text) +
         " This halfway value is the full dose, before the reduction.",
     );
   }
 
   const drugs = [];
   if (regimen.paclitaxelMgPerM2 != null) {
-    drugs.push(
-      mgDrug({
-        id: "paclitaxel",
-        name: "Paclitaxel",
-        mgPerM2: regimen.paclitaxelMgPerM2,
-        days: regimen.paclitaxelDays,
-        source: regimen.source,
-        bsaUsed,
-        reduce: reduce.paclitaxel,
-      }),
-    );
+    const paclitaxel = mgDrug({
+      id: "paclitaxel",
+      name: "Paclitaxel",
+      mgPerM2: regimen.paclitaxelMgPerM2,
+      days: regimen.paclitaxelDays,
+      source: regimen.source,
+      bsaUsed,
+      reduce: reduce.paclitaxel,
+    });
+    if (regimen.id === "F06") {
+      paclitaxel.steps.push("Day 8 and Day 15 equal this Day 1 dose.");
+    }
+    drugs.push(paclitaxel);
   }
   if (regimen.gemcitabineMgPerM2 != null) {
-    drugs.push(
-      mgDrug({
-        id: "gemcitabine",
-        name: "Gemcitabine",
-        mgPerM2: regimen.gemcitabineMgPerM2,
-        days: regimen.gemcitabineDays,
-        source: regimen.source,
-        bsaUsed,
-        reduce: reduce.gemcitabine,
-      }),
-    );
+    const gemcitabine = mgDrug({
+      id: "gemcitabine",
+      name: "Gemcitabine",
+      mgPerM2: regimen.gemcitabineMgPerM2,
+      days: regimen.gemcitabineDays,
+      source: regimen.source,
+      bsaUsed,
+      reduce: reduce.gemcitabine,
+    });
+    if (regimen.id === "F15") {
+      gemcitabine.steps.push("Day 8 equals this Day 1 dose.");
+    }
+    drugs.push(gemcitabine);
   }
   drugs.push({
     id: "carboplatin",
@@ -809,13 +1404,16 @@ export function checkDose(regimenId, input) {
     days: regimen.carboplatinDays,
     source: regimen.source,
     steps: carboSteps,
-    fullDoseMg: Number(fullRounded.text),
+    unit: "mg",
+    fullDoseMg: Number(fullResult.text),
+    fullDoseText: fullResult.text,
     fullUnrounded: roundRat(afterCap, 6).text,
-    fullHalfway: fullRounded.halfway,
+    fullHalfway: fullResult.halfway,
     reductionApplied: carboReduction,
     reducedUnrounded: carboReduction ? roundRat(afterReduction, 6).text : null,
-    finalDoseMg: Number(finalRounded.text),
-    finalHalfway: finalRounded.halfway,
+    finalDoseMg: Number(finalResult.text),
+    finalDoseText: finalResult.text,
+    finalHalfway: finalResult.halfway,
     capWarning: carboWarning,
     ruleNotes: carboRuleNotes,
     exact: {
@@ -823,27 +1421,6 @@ export function checkDose(regimenId, input) {
       afterCap: parts(afterCap),
     },
   });
-
-  if (regimen.id === "F15") {
-    drugs.push({
-      id: "gemcitabine-day8",
-      name: "Gemcitabine",
-      calculated: false,
-      basis: "1000 mg/m² on Day 1 and Day 8",
-      days: "Day 8",
-      source: "F15 Day 8 / B sheet — not uploaded",
-      steps: [],
-      fullDoseMg: null,
-      fullUnrounded: null,
-      fullHalfway: false,
-      reductionApplied: false,
-      reducedUnrounded: null,
-      finalDoseMg: null,
-      finalHalfway: false,
-      capWarning: null,
-      ruleNotes: [],
-    });
-  }
 
   const ruleNotConfirmed = [];
   if (bsaHalfway) {
@@ -915,7 +1492,8 @@ export function checkDose(regimenId, input) {
     notes: regimen.notes,
     ruleNotConfirmed: uniqueRules,
     aucRangeWarning: aucRangeWarning(regimen.id, auc.value),
-    ageCheckWarning: ageCheckWarning(age.rat),
+    ageCheckWarning: ageCheckWarning(age.rat, true),
+    creatinineFlag: creatinineAbove100Flag(creatinine.rat),
     banner: BANNER,
     versionStamp: SPEC.versionStamp,
   };

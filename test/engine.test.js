@@ -47,7 +47,7 @@ function drug(result, id) {
 describe("constants and traceability", () => {
   test("banner, stamp and locked constants", () => {
     assert.equal(BANNER, banner);
-    assert.equal(SPEC.versionStamp, "Outline v0.3, 10 Dec 2026");
+    assert.equal(SPEC.versionStamp, "Phase 2 outline v1.1, 11 Dec 2026");
     assert.equal(CONSTANTS.bsaDivisor, 3600);
     assert.equal(CONSTANTS.bsaCapM2, "2.0");
     assert.equal(CONSTANTS.carboplatinCapMg, 700);
@@ -60,7 +60,7 @@ describe("constants and traceability", () => {
     assert.equal(CONSTANTS.heightMaxCm, 220);
     assert.equal(CONSTANTS.weightMinKg, 25);
     assert.equal(CONSTANTS.weightMaxKg, 200);
-    assert.equal(CONSTANTS.ageMinYears, 12);
+    assert.equal(CONSTANTS.ageMinYears, 16);
     assert.equal(CONSTANTS.ageMaxYears, 139);
     assert.equal(CONSTANTS.creatinineMinUmolL, 10);
     assert.equal(CONSTANTS.creatinineMaxUmolL, 1000);
@@ -86,7 +86,10 @@ describe("constants and traceability", () => {
     assert.equal(REGIMENS.F15.printedAucLow, 4);
     assert.equal(REGIMENS.F15.printedAucHigh, 4);
     assert.equal(REGIMENS.F15.defaultAuc, 4);
-    assert.equal(Object.keys(REGIMENS).join(","), "F08,F06,F15");
+    assert.equal(REGIMENS.F15.gemcitabineDays, "Days 1 and 8");
+    assert.equal(Object.keys(REGIMENS).includes("F08"), true);
+    assert.equal(Object.keys(REGIMENS).includes("F10"), false);
+    assert.equal(Object.keys(REGIMENS).includes("F11"), false);
   });
 
   test("the About formulas cite the same factors as the constants", () => {
@@ -177,23 +180,21 @@ describe("worked example A — 160 cm, 60 kg, age 60, creatinine 80, AUC 5", () 
     assert.deepEqual(carboplatin.exact.calvert, { num: "440", den: "1" });
     assert.equal(result.inputs.auc, 5);
     assert.equal(result.regimen.printedAuc, "AUC 5–7");
-    assert.equal(result.versionStamp, "Outline v0.3, 10 Dec 2026");
+    assert.equal(result.versionStamp, "Phase 2 outline v1.1, 11 Dec 2026");
     assert.equal(result.banner, banner);
   });
 
-  test("F15 gemcitabine is the full 1630 mg and Day 8 is not calculated", () => {
+  test("F15 gemcitabine Day 8 equals the Day 1 dose", () => {
     const result = dose("F15", { anc: 0.1, platelets: 1000 });
     assert.equal(result.ok, true);
     const gemcitabine = drug(result, "gemcitabine");
     assert.equal(gemcitabine.finalDoseMg, 1630);
     assert.equal(gemcitabine.basis, "1000 mg/m²");
-    assert.equal(gemcitabine.days, "Day 1");
+    assert.equal(gemcitabine.days, "Days 1 and 8");
     assert.ok(gemcitabine.steps.some((step) => step.includes("not adjusted based on blood counts")));
-    const day8 = drug(result, "gemcitabine-day8");
-    assert.equal(day8.calculated, false);
-    assert.equal(day8.finalDoseMg, null);
-    assert.equal(day8.basis, "1000 mg/m² on Day 1 and Day 8");
-    assert.equal(day8.ruleNotes.length, 0);
+    assert.ok(gemcitabine.steps.some((step) => step.includes("Day 8 equals this Day 1 dose")));
+    assert.equal(result.drugs.filter((item) => item.id === "gemcitabine").length, 1);
+    assert.equal(result.drugs.some((item) => item.id === "gemcitabine-day8"), false);
     assert.equal(result.ruleNotConfirmed.some((note) => note.includes("left margin")), false);
     assert.equal(drug(result, "carboplatin").finalDoseMg, 440);
     assert.equal(result.drugs.some((item) => item.id === "paclitaxel"), false);
@@ -510,7 +511,8 @@ describe("both caps together", () => {
     assert.equal(drug(gem, "gemcitabine").finalDoseMg, 1600);
     assert.equal(drug(gem, "carboplatin").fullDoseMg, 700);
     assert.equal(drug(gem, "carboplatin").finalDoseMg, 560);
-    assert.equal(drug(gem, "gemcitabine-day8").finalDoseMg, null);
+    assert.equal(drug(gem, "gemcitabine").days, "Days 1 and 8");
+    assert.equal(gem.drugs.some((item) => item.id === "gemcitabine-day8"), false);
   });
 });
 
@@ -586,12 +588,12 @@ describe("invalid inputs", () => {
     assert.equal(dose("F08", { heightCm: "+160" }).ok, true);
   });
 
-  test("age outside 12 to 139 years is refused and no dose is returned", () => {
-    for (const ageYears of ["11", "11.9", "139.1", "140", "145"]) {
+  test("age outside 16 to 139 years is refused and no dose is returned", () => {
+    for (const ageYears of ["12", "15", "15.9", "11", "139.1", "140", "145"]) {
       const result = dose("F08", { ageYears });
       assert.equal(result.ok, false, ageYears);
       assert.equal(result.drugs, undefined);
-      assert.equal(result.errors[0].message, "Age must be from 12 to 139 years.");
+      assert.equal(result.errors[0].message, "Age must be from 16 to 139 years.");
     }
     assert.equal(dose("F08", { ageYears: "18" }).ok, true);
     assert.equal(dose("F08", { ageYears: "90" }).ageCheckWarning, null);
@@ -616,9 +618,9 @@ describe("invalid inputs", () => {
   });
 
   test("an unknown regimen is not calculated", () => {
-    const result = checkDose("F04", { heightCm: "160", weightKg: "60", ageYears: "60", creatinineUmolL: "80", auc: 5 });
+    const result = checkDose("F99", { heightCm: "160", weightKg: "60", ageYears: "60", creatinineUmolL: "80", auc: 5 });
     assert.equal(result.ok, false);
-    assert.match(result.errors[0].message, /not in Phase 1/);
+    assert.match(result.errors[0].message, /not in this checker/);
   });
 });
 
@@ -657,7 +659,7 @@ describe("D25, D26 and D27", () => {
   });
 
   test("the inclusive input window is accepted and the neighbours are refused", () => {
-    assert.equal(dose("F08", { heightCm: "100", weightKg: "25", ageYears: "12", creatinineUmolL: "10" }).ok, true);
+    assert.equal(dose("F08", { heightCm: "100", weightKg: "25", ageYears: "16", creatinineUmolL: "10" }).ok, true);
     assert.equal(dose("F08", { ageYears: "18", creatinineUmolL: "20" }).ok, true);
     assert.equal(dose("F08", { heightCm: "220", weightKg: "200", ageYears: "139", creatinineUmolL: "1000" }).ok, true);
 
@@ -699,15 +701,15 @@ describe("open items stay open", () => {
 });
 
 describe("D29, D30 and D31", () => {
-  test("age 12 to 17 is accepted with the adult-validation warning and a dose is returned", () => {
-    for (const ageYears of ["12", "15", "17", "17.9"]) {
+  test("age 16 to 17 is accepted with the adult-validation warning and a dose is returned", () => {
+    for (const ageYears of ["16", "17", "17.9"]) {
       const result = dose("F08", { ageYears });
       assert.equal(result.ok, true, ageYears);
       assert.equal(result.ageCheckWarning, "Check age: Cockcroft-Gault is validated in adults.");
       assert.equal(typeof drug(result, "carboplatin").finalDoseMg, "number");
     }
     assert.equal(dose("F08", { ageYears: "18" }).ageCheckWarning, null);
-    assert.equal(dose("F08", { ageYears: "11.9" }).ok, false);
+    assert.equal(dose("F08", { ageYears: "15.9" }).ok, false);
   });
 
   test("creatinine 10 is accepted and 9.9 is refused with the new window", () => {
