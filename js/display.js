@@ -59,14 +59,26 @@ function greaterThanTwo(raw) {
 
 /**
  * BSA cap note only when the uncapped value is above 2.0 at full precision.
- * If two decimals would print 2.00, show three so it does not match the cap.
- * Returns "" when the note must not be shown.
+ * If rounding would make the uncapped figure look like the 2.00 cap, show more
+ * decimals until it reads higher. Returns "" when the note must not be shown.
  */
 export function capNoteText(text) {
   if (!text) return "";
   const uncapped = String(text).match(/Uncapped BSA:\s*(\d+\.\d+)/);
   if (uncapped && !greaterThanTwo(uncapped[1])) return "";
   return formatCapNote(text);
+}
+
+/** More decimals while the rounded text is still 2 followed only by zeros. */
+function uncappedBsaFigure(raw) {
+  const fractionLength = raw.split(".")[1]?.length ?? 0;
+  let places = 2;
+  let shown = roundDecimalString(raw, places, true);
+  while (shown === `2.${"0".repeat(places)}` && places < fractionLength) {
+    places += 1;
+    shown = roundDecimalString(raw, places, true);
+  }
+  return shown;
 }
 
 /** Printed day text for a drug line. Empty when the form prints no day. */
@@ -80,9 +92,9 @@ export function formatCapNote(text) {
   const uncapped = original.match(/Uncapped BSA:\s*(\d+\.\d+)/);
   let out = stripCodes(original);
   out = out.replace(/(\d+\.\d+)(?=\s*m²)/g, (value) => roundDecimalString(value, 2, true));
-  if (uncapped && greaterThanTwo(uncapped[1]) && roundDecimalString(uncapped[1], 2, true) === "2.00") {
-    const three = roundDecimalString(uncapped[1], 3, true);
-    out = out.replace(/Uncapped BSA:\s*2\.00\s*m²/, `Uncapped BSA: ${three} m²`);
+  if (uncapped && greaterThanTwo(uncapped[1])) {
+    const shown = uncappedBsaFigure(uncapped[1]);
+    out = out.replace(/Uncapped BSA:\s*2\.00\s*m²/, `Uncapped BSA: ${shown} m²`);
   }
   out = out.replace(/(\d+\.\d+)(?=\s*mg\b)/g, (value) => {
     const one = roundDecimalString(value, 1, true);
@@ -124,4 +136,74 @@ export function formatAbout(text) {
 
 export function calculatedDrugs(drugs) {
   return drugs.filter((item) => item.calculated);
+}
+
+/** Home list order: A–Z on the displayed title, case-insensitive, numbers in numeric order. */
+export function homeListOrder(regimens) {
+  return regimens.toSorted((a, b) => a.title.localeCompare(b.title, "en", { numeric: true, sensitivity: "base" }));
+}
+
+/** One-line switch. F06 stays in All either way. true also lists it under Ovary. */
+export const F06_IN_OVARY = true;
+
+export const HOME_TAB_IDS = ["all", "favorites", "cervix", "ovary", "uterus", "gtd"];
+
+const HOME_TAB_MEMBERS = {
+  cervix: ["F01", "F05", "F03", "F04"],
+  ovary: ["F07", "F08", "F14", "F15", "F09"],
+  uterus: ["F08", "F02"],
+  gtd: ["F12", "F13", "F17"],
+};
+
+export function homeTabMemberIds(tab) {
+  if (tab === "ovary" && F06_IN_OVARY) return [...HOME_TAB_MEMBERS.ovary, "F06"];
+  return HOME_TAB_MEMBERS[tab] ? [...HOME_TAB_MEMBERS[tab]] : [];
+}
+
+/** A–Z rows for one home tab. Favorites uses the starred ids; All uses every regimen. */
+export function listedOnHomeTab(regimens, tab, starredIds = new Set()) {
+  const rows = regimens.filter((regimen) => {
+    if (tab === "favorites") return starredIds.has(regimen.id);
+    if (tab === "all") return true;
+    return homeTabMemberIds(tab).includes(regimen.id);
+  });
+  return homeListOrder(rows);
+}
+
+/** Old paclitaxel/carboplatin form code now opens the merged regimen. */
+export function resolveRegimenId(id) {
+  return id === "F16" ? "F08" : id;
+}
+
+const HOME_SUBTITLES = {
+  F09: "Germ cell tumour of the ovary",
+  F07: "Epithelial ovarian cancer",
+  F01: "Advanced cervical carcinoma",
+  F06: "Weekly paclitaxel (1 hour) / 3-weekly carboplatin",
+  F02: "Carcinosarcoma",
+  F13: "Gestational trophoblastic disease",
+  F17: "Gestational trophoblastic disease, high risk",
+  F14: "Refractory epithelial ovarian cancer",
+  F15: "Refractory epithelial ovarian cancer",
+  F12: "Gestational trophoblastic disease",
+  F05: "Cervical carcinoma",
+  F08: "Epithelial ovarian carcinoma / Uterine papillary serous carcinoma",
+  F03: "Cervical carcinoma",
+  F04: "Cervical carcinoma",
+};
+
+/** Home-list subtitle only. The regimen screen keeps the printed form title. */
+export function homeSubtitle(id) {
+  return HOME_SUBTITLES[id] ?? "";
+}
+
+const SITE_TAG_LABELS = [
+  ["cervix", "Cervix"],
+  ["ovary", "Ovary"],
+  ["uterus", "Uterus"],
+  ["gtd", "GTD"],
+];
+
+export function siteTagsFor(id) {
+  return SITE_TAG_LABELS.filter(([tab]) => homeTabMemberIds(tab).includes(id));
 }

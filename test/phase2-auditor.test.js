@@ -279,7 +279,7 @@ describe("auditor v2 boundary rows", () => {
     expectCarbo("F07", 26, 89, true, "49.92");
     expectCarbo("F07", 29, 99, true, "50");
     expectCarbo("F07", 27, 92, true, "50");
-    const f16 = expectCarbo("F16", 26, 89, true, "49.92");
+    const f16 = expectCarbo("F08", 26, 89, true, "49.92");
     assert.equal(f16.bsa.used, "1.07");
     assert.equal(doseOf(f16, "paclitaxel").finalDoseText, "187");
   });

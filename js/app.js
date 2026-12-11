@@ -12,11 +12,22 @@ import {
   SPEC,
   checkDose,
   reductionDrugs,
-  regimenHasDrug,
   regimenUsesCrCl,
 } from "./engine.js";
 import { BUILD } from "./build.js";
-import { calculatedDrugs, capNoteText, formatAbout, formatWorkingStep, scheduleLabel } from "./display.js";
+import {
+  calculatedDrugs,
+  capNoteText,
+  formatAbout,
+  formatWorkingStep,
+  HOME_TAB_IDS,
+  homeListOrder,
+  homeSubtitle,
+  homeTabMemberIds,
+  resolveRegimenId,
+  scheduleLabel,
+  siteTagsFor,
+} from "./display.js";
 import {
   aboutLede,
   ageFact,
@@ -115,7 +126,9 @@ function route() {
   const hash = location.hash.replace(/^#\/?/, "");
   if (hash === "" || hash === "home") return { name: "home" };
   if (hash === "about") return { name: "about" };
-  const id = hash.toUpperCase();
+  const raw = hash.split(/[/?#]/)[0].toUpperCase();
+  const id = resolveRegimenId(raw);
+  if (raw === "F16") location.replace("#/f08");
   if (REGIMENS[id]) return { name: "regimen", id };
   return { name: "missing", id: hash };
 }
@@ -153,8 +166,7 @@ function drugNames(regimen) {
 
 function regimenVisible(regimen) {
   if (homeTab === "favorites" && !starred.has(regimen.id)) return false;
-  if (homeTab === "paclitaxel" && !regimenHasDrug(regimen, "paclitaxel")) return false;
-  if (homeTab === "gemcitabine" && !regimenHasDrug(regimen, "gemcitabine")) return false;
+  if (homeTab !== "all" && homeTab !== "favorites" && !homeTabMemberIds(homeTab).includes(regimen.id)) return false;
   const query = homeQuery.trim().toLowerCase();
   if (!query) return true;
   const haystack = [regimen.code, regimen.title, regimen.indication, regimen.source, drugNames(regimen)]
@@ -167,12 +179,15 @@ function renderHome() {
   header.append(searchField());
   header.className = "header";
   const tabs = el("div", { class: "home-tabs", role: "tablist" });
-  for (const [id, label] of [
-    ["all", strings.tabAll],
-    ["favorites", strings.tabFavorites],
-    ["paclitaxel", strings.tabPaclitaxel],
-    ["gemcitabine", strings.tabGemcitabine],
-  ]) {
+  const tabLabel = {
+    all: strings.tabAll,
+    favorites: strings.tabFavorites,
+    cervix: strings.tabCervix,
+    ovary: strings.tabOvary,
+    uterus: strings.tabUterus,
+    gtd: strings.tabGtd,
+  };
+  for (const id of HOME_TAB_IDS) {
     tabs.append(
       el(
         "button",
@@ -183,7 +198,7 @@ function renderHome() {
           "aria-selected": homeTab === id ? "true" : "false",
           onClick: () => selectHomeTab(id),
         },
-        label,
+        tabLabel[id],
       ),
     );
   }
@@ -226,7 +241,7 @@ function selectHomeTab(id) {
 function paintRegimenList() {
   const list = document.querySelector("#regimen-list");
   if (!list) return;
-  const rows = REGIMEN_ORDER.map((id) => REGIMENS[id]).filter(regimenVisible);
+  const rows = homeListOrder(REGIMEN_ORDER.map((id) => REGIMENS[id])).filter(regimenVisible);
   list.replaceChildren();
   if (!rows.length) {
     const onFavorites = homeTab === "favorites" && homeQuery.trim() === "";
@@ -253,8 +268,13 @@ function paintRegimenList() {
         el(
           "a",
           { class: "row-link", href: `#/${regimen.id.toLowerCase()}` },
-          el("span", { class: "row-title" }, `${regimen.code} · ${regimen.title}`),
-          el("span", { class: "row-desc" }, regimen.indication),
+          el("span", { class: "row-title" }, regimen.title),
+          el("span", { class: "row-desc" }, homeSubtitle(regimen.id)),
+          el(
+            "span",
+            { class: "site-tags" },
+            ...siteTagsFor(regimen.id).map(([tab, label]) => el("span", { class: `site-tag site-tag-${tab}` }, label)),
+          ),
         ),
         star,
       ),
@@ -292,7 +312,8 @@ function renderAbout() {
   header.append(el("div", { class: "header-text" }, el("h1", { class: "header-title" }, strings.aboutTitle)));
   const root = el("div", {});
   root.append(
-    el("p", { class: "kicker" }, SPEC.versionStamp),
+    el("p", { class: "kicker" }, strings.aboutKicker),
+    el("p", { class: "stamp" }, SPEC.versionStamp),
     el("p", { class: "lede" }, aboutLede(SPEC.appName, SPEC.appVersion, SPEC.phase)),
     el("p", { class: "stamp" }, `${BUILD.version} · ${BUILD.date}`),
   );
@@ -315,7 +336,7 @@ function renderAbout() {
   for (const id of REGIMEN_ORDER) {
     const regimen = REGIMENS[id];
     const block = el("div", { class: "panel-block" });
-    block.append(el("h3", {}, `${regimen.code} · ${regimen.title}`), el("p", { class: "hint" }, regimen.indication));
+    block.append(el("h3", {}, regimen.title), el("p", { class: "hint" }, regimen.indication));
     for (const line of aboutDrugLines(regimen)) block.append(el("p", {}, line));
     root.append(block);
   }
@@ -393,6 +414,9 @@ function renderRegimen(id) {
     class: panel[id] === "calculator" ? "" : "is-hidden",
   });
   calculator.append(el("p", { class: "subhead" }, regimen.indication), el("p", { class: "stamp" }, stampLine()));
+  if (regimen.sourceDetail) {
+    calculator.append(el("p", { class: "hint ref-line panel-block" }, regimen.sourceDetail));
+  }
   for (const note of regimen.notes) calculator.append(el("p", { class: "note panel-block" }, note));
   const formGaps = OPEN_ITEMS.filter((item) => item.where === id);
   if (formGaps.length) {
@@ -510,6 +534,49 @@ function fieldsBlock(id, regimen) {
     }
   }
 
+  if (regimen.ecogDoses) {
+    const ecogBlock = el("div", {});
+    ecogBlock.append(el("span", { class: "field-label", id: "ecog-label" }, "ECOG"));
+    const ecogGroup = el("div", { class: "ecog", role: "radiogroup", "aria-labelledby": "ecog-label" });
+    for (const value of [0, 1, 2]) {
+      const selected = String(state.ecog) === String(value);
+      ecogGroup.append(
+        el(
+          "button",
+          {
+            type: "button",
+            role: "radio",
+            "aria-checked": selected ? "true" : "false",
+            tabindex: selected ? "0" : "-1",
+            onClick: () => setEcog(id, value),
+          },
+          String(value),
+        ),
+      );
+    }
+    ecogBlock.append(ecogGroup);
+    ecogBlock.append(el("p", { class: "note" }, regimen.ecogNote));
+    form.append(ecogBlock);
+  }
+
+  const reduction = el("div", { class: "reduction" });
+  reduction.append(
+    el("span", { class: "field-label" }, strings.reductionTitle),
+    el("span", { class: "hint" }, strings.reductionOff),
+    el("p", { class: "note" }, REDUCTION_ORDER_NOTE),
+  );
+  for (const [key, label] of drugToggles(regimen)) {
+    const input = el("input", { type: "checkbox", checked: state.reduce[key] === true });
+    input.addEventListener("change", () => {
+      state.reduce[key] = input.checked === true;
+      paintOutcome(id);
+      keepFieldVisible(input);
+      revealNextSwitch(input);
+    });
+    reduction.append(el("label", { class: "switch" }, input, drugToggleLabel(label)));
+  }
+  form.append(reduction);
+
   if (regimen.defaultAuc != null) {
     const aucBlock = el("div", { class: "auc-block" });
     aucBlock.append(
@@ -537,47 +604,6 @@ function fieldsBlock(id, regimen) {
     aucBlock.append(aucGroup);
     form.append(aucBlock);
   }
-
-  if (regimen.ecogDoses) {
-    const ecogBlock = el("div", {});
-    ecogBlock.append(el("span", { class: "field-label", id: "ecog-label" }, "ECOG"));
-    const ecogGroup = el("div", { class: "ecog", role: "radiogroup", "aria-labelledby": "ecog-label" });
-    for (const value of [0, 1, 2]) {
-      const selected = String(state.ecog) === String(value);
-      ecogGroup.append(
-        el(
-          "button",
-          {
-            type: "button",
-            role: "radio",
-            "aria-checked": selected ? "true" : "false",
-            tabindex: selected ? "0" : "-1",
-            onClick: () => setEcog(id, value),
-          },
-          String(value),
-        ),
-      );
-    }
-    ecogBlock.append(ecogGroup);
-    ecogBlock.append(el("p", { class: "note" }, regimen.ecogNote));
-    form.append(ecogBlock);
-  }
-
-  const reduction = el("div", { class: "stack" });
-  reduction.append(
-    el("span", { class: "field-label" }, strings.reductionTitle),
-    el("span", { class: "hint" }, strings.reductionOff),
-    el("p", { class: "note" }, REDUCTION_ORDER_NOTE),
-  );
-  for (const [key, label] of drugToggles(regimen)) {
-    const input = el("input", { type: "checkbox", checked: state.reduce[key] === true });
-    input.addEventListener("change", () => {
-      state.reduce[key] = input.checked === true;
-      paintOutcome(id);
-    });
-    reduction.append(el("label", { class: "switch" }, input, drugToggleLabel(label)));
-  }
-  form.append(reduction);
   return form;
 }
 
@@ -640,6 +666,7 @@ function setAuc(id, auc) {
     button.tabIndex = selected ? 0 : -1;
   });
   paintOutcome(id);
+  if (buttons[auc - 1]) keepFieldVisible(buttons[auc - 1]);
 }
 
 function onAucKey(id, auc, event) {
@@ -662,6 +689,7 @@ function setEcog(id, value) {
     button.tabIndex = selected ? 0 : -1;
   });
   paintOutcome(id);
+  if (buttons[value]) keepFieldVisible(buttons[value]);
 }
 
 function fieldsReady(id, state) {
@@ -788,6 +816,43 @@ function reveal(node) {
 function keepFieldVisible(node) {
   syncDockPadding();
   node.scrollIntoView({ block: "nearest" });
+  revealReductionLine();
+}
+
+// Keep the "20% dose reduction" heading above the result bar when the field
+// in use still fits. Do not shorten the result list to do it.
+function revealReductionLine() {
+  const label = document.querySelector(".reduction .field-label");
+  const bar = document.querySelector(".resultbar");
+  if (!label || !bar) return;
+  const barTop = bar.getBoundingClientRect().top;
+  const overlap = label.getBoundingClientRect().bottom - barTop;
+  if (overlap <= 1) return;
+  const extra = overlap + 8;
+  const headerBottom = document.querySelector(".sticky-top")?.getBoundingClientRect().bottom ?? 0;
+  const active = document.activeElement;
+  if (active instanceof Element && active !== document.body && active !== document.documentElement) {
+    const rect = active.getBoundingClientRect();
+    if (rect.top - extra < headerBottom - 1 || rect.bottom - extra > barTop + 1) return;
+  }
+  window.scrollBy(0, extra);
+}
+
+// After a switch is toggled, the row below it can sit under the result bar.
+// Move the page just enough to clear that next switch.
+function revealNextSwitch(input) {
+  const next = input.closest(".switch")?.nextElementSibling;
+  if (!next?.classList.contains("switch")) return;
+  const bar = document.querySelector(".resultbar");
+  if (!bar) return;
+  const barTop = bar.getBoundingClientRect().top;
+  const rect = next.getBoundingClientRect();
+  const overlap = rect.bottom - barTop;
+  if (overlap <= 1) return;
+  const extra = overlap + 8;
+  const headerBottom = document.querySelector(".sticky-top")?.getBoundingClientRect().bottom ?? 0;
+  if (rect.top - extra < headerBottom - 1) return;
+  window.scrollBy(0, extra);
 }
 
 let dockObserver = null;
@@ -798,20 +863,25 @@ function syncDockPadding() {
   if (!column || !dockEl) return;
   const gap = Math.ceil(dockEl.getBoundingClientRect().height) + 12;
   column.style.paddingBottom = `${gap}px`;
-  for (const input of document.querySelectorAll(".md-control input, .auc, .ecog")) {
-    input.style.scrollMarginTop = "8rem";
-    input.style.scrollMarginBottom = `${gap}px`;
-  }
+  applyDockScrollMargin(gap);
   if (typeof ResizeObserver === "undefined") return;
   if (dockObserver) dockObserver.disconnect();
   dockObserver = new ResizeObserver(() => {
     const next = Math.ceil(dockEl.getBoundingClientRect().height) + 12;
     column.style.paddingBottom = `${next}px`;
-    for (const input of document.querySelectorAll(".md-control input, .auc, .ecog")) {
-      input.style.scrollMarginBottom = `${next}px`;
-    }
+    applyDockScrollMargin(next);
   });
   dockObserver.observe(dockEl);
+}
+
+function applyDockScrollMargin(gap) {
+  const margin = `${gap}px`;
+  for (const node of document.querySelectorAll(
+    ".md-control input, .auc, .auc button, .ecog, .ecog button, .reduction .switch, .reduction .field-label",
+  )) {
+    node.style.scrollMarginTop = "8rem";
+    node.style.scrollMarginBottom = margin;
+  }
 }
 
 function shownDose(item) {
@@ -951,7 +1021,13 @@ function footer(result) {
 }
 
 const banner = document.querySelector("#banner");
-if (banner) banner.textContent = strings.banner;
+if (banner) {
+  const second = "Verify against the current HPP protocol.";
+  const at = strings.banner.indexOf(second);
+  banner.replaceChildren();
+  if (at < 0) banner.textContent = strings.banner;
+  else banner.append(strings.banner.slice(0, at), document.createElement("br"), strings.banner.slice(at));
+}
 
 window.addEventListener("hashchange", () => render());
 render();

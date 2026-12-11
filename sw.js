@@ -2,7 +2,7 @@
  * App-shell cache only. Patient inputs are never written here.
  * They live in the page's memory until it is refreshed.
  */
-const CACHE = "hpp-dose-check-v10";
+const CACHE = "hpp-dose-check-v16";
 const ASSETS = [
   "./",
   "./index.html",

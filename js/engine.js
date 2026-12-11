@@ -165,9 +165,10 @@ export const REGIMENS = Object.freeze({
     id: "F08",
     code: "F08",
     title: "Paclitaxel / Carboplatin",
-    indication: "EPITHELIAL OVARIAN CARCINOMA\nPACLITAXEL (3 HOURS)\nCARBOPLATIN REGIME",
+    indication: "Epithelial Ovarian Carcinoma / Uterine Papillary Serous Carcinoma",
     source: "F08 p.1",
-    sourceDetail: "",
+    sourceDetail:
+      "EPITHELIAL OVARIAN CARCINOMA\nPACLITAXEL (3 HOURS)\nCARBOPLATIN REGIME\n\nUTERINE PAPILLARY SEROUS CARCINOMA\nPACLITAXEL (3 HOURS)\nCARBOPLATIN REGIME",
     printedAuc: "AUC 5–7",
     /** Printed on F08 p.1 and in outline §5.3. Used only for the D27 warning. */
     printedAucLow: 5,
@@ -205,7 +206,7 @@ export const REGIMENS = Object.freeze({
       "Carboplatin dilution: 250 ml N/S over 1 hour on Day 1.",
       "Paclitaxel on Day 8 and Day 15.",
     ]),
-    notes: Object.freeze(["This checker uses Calvert and the F08 clearance formula."]),
+    notes: Object.freeze(["This checker uses Calvert and the Paclitaxel / Carboplatin clearance formula."]),
   }),
   F15: Object.freeze({
     id: "F15",
@@ -305,16 +306,6 @@ export const REGIMENS = Object.freeze({
     ]),
     notes: Object.freeze(["The ANC/platelet table is not used."]),
   }),
-  F16: phase2("F16", "Paclitaxel / Carboplatin", "UTERINE PAPILLARY SEROUS CARCINOMA\nPACLITAXEL (3 HOURS)\nCARBOPLATIN REGIME", "F16 p.1", {
-    printedAuc: "AUC 5–7",
-    printedAucLow: 5,
-    printedAucHigh: 7,
-    defaultAuc: 5,
-    components: Object.freeze([
-      drugMg("paclitaxel", "Paclitaxel", 175, "Day 1"),
-      drugCalvert("Day 1"),
-    ]),
-  }),
   F17: phase2("F17", "EMA-CO", "GESTATIONAL TROPHOBLASTIC DISEASES : EMA-CO REGIME (HIGH RISK)\nETOPOSIDE\nMETHOTREXATE\nD-ACTINOMYCIN (EMA)\nCYCLOPHOSPHAMIDE\nVINCRISTINE (CO)", "F17 p.1", {
     components: Object.freeze([
       drugMg("etoposide", "Etoposide", 100, "Days 1 and 2"),
@@ -331,7 +322,7 @@ export const REGIMENS = Object.freeze({
 /** Home and About order. GTD block: methotrexate + folinic acid, EMA, EMA-CO, BEP. */
 export const REGIMEN_ORDER = Object.freeze([
   "F01", "F02", "F03", "F04", "F05", "F06", "F07", "F08",
-  "F14", "F15", "F16",
+  "F14", "F15",
   "F12", "F13", "F17", "F09",
 ]);
 
@@ -385,12 +376,12 @@ export const OPEN_ITEMS = Object.freeze([
   Object.freeze({
     id: "halfway",
     where: "when-halfway",
-    text: "Rule not confirmed. D11 says BSA is rounded to 2 decimal places but does not say which way a halfway value goes. When the calculated BSA is exactly halfway, this checker rounds half up.",
+    text: "Rule not confirmed. BSA is rounded to 2 decimal places, but it is not stated which way a halfway value goes. When the calculated BSA is exactly halfway, this checker rounds half up.",
   }),
   Object.freeze({
     id: "lab-row",
     where: "about",
-    text: "Rule not confirmed. The printed laboratory “Normal” row is not transcribed: several cells on the scans are small, and the F15 left margin is cut off. Outline §4.5 says that row is not a hold or stop threshold. It is not used.",
+    text: "Rule not confirmed. The printed laboratory “Normal” row is not transcribed: several cells on the scans are small, and the Gemcitabine / Carboplatin form’s left margin is cut off. Outline §4.5 says that row is not a hold or stop threshold. It is not used.",
   }),
 ]);
 
@@ -401,44 +392,48 @@ export const FORMULAS = Object.freeze([
   Object.freeze({
     name: "Body surface area",
     expression: "BSA (m²) = √(height in cm × actual weight in kg / 3600)",
-    source: "Outline §4.1. The same formula is printed on F06, F08 and F15.",
+    source:
+      "Outline §4.1. The same formula is printed on Dose-dense weekly Paclitaxel / 3-weekly Carboplatin, Paclitaxel / Carboplatin, and Gemcitabine / Carboplatin.",
     rules:
-      "If the unrounded BSA is above 2.0 m², use 2.0 m² (D6). Then round to 2 decimal places (D11). Cap first, then round (Phase 1 build instruction, 10 Dec 2026). mg/m² doses use this rounded value.",
+      "If the unrounded BSA is above 2.0 m², use 2.0 m². Then round to 2 decimal places. Cap first, then round (Phase 1 build instruction, 10 Dec 2026). mg/m² doses use this rounded value.",
   }),
   Object.freeze({
     name: "Creatinine clearance",
     expression: "CrCl (mL/min) = 0.85 × (140 − age) × actual weight in kg / (0.81 × creatinine in µmol/L)",
-    source: "D2, D3, D9, D22. Printed on F08 p.1 (also F15 p.1). The printed unit mmol/dl is read as µmol/L.",
+    source:
+      "Printed on Paclitaxel / Carboplatin (also Gemcitabine / Carboplatin). The printed unit mmol/dl is read as µmol/L.",
     rules:
-      "No clearance cap (D8). No creatinine floor (D10). Actual body weight, not an adjusted weight (D9). Round to one decimal place (D30, 11 Dec 2026). F06’s printed 1.04 formula is not used (D22).",
+      "No clearance cap. No creatinine floor. Actual body weight, not an adjusted weight. Round to one decimal place (11 Dec 2026).",
   }),
   Object.freeze({
     name: "Carboplatin (Calvert)",
     expression: "Dose (mg) = AUC × (25 + CrCl)",
-    source: "Outline §4.4. Printed on F08 p.1 and F15 p.1. F06 uses the same formula (D21), not GlobalRPH.",
+    source:
+      "Outline §4.4. Printed on Paclitaxel / Carboplatin and Gemcitabine / Carboplatin. Dose-dense weekly Paclitaxel / 3-weekly Carboplatin uses the same formula.",
     rules:
-      "AUC is a whole number from 1 to 7 (D20). The value selected on opening a regimen is the one printed on that form: F08 is 5, F06 is 4, F15 is 4 (D25, 10 Dec 2026). If the chosen AUC is outside the printed range, a warning is shown and the dose is still calculated (D27). If the unrounded dose is above 700 mg, use 700 mg (D7).",
+      "AUC is a whole number from 1 to 7. The value selected on opening a regimen is the one printed on that form: Paclitaxel / Carboplatin is 5, Dose-dense weekly Paclitaxel / 3-weekly Carboplatin is 4, Gemcitabine / Carboplatin is 4 (10 Dec 2026). If the chosen AUC is outside the printed range, a warning is shown and the dose is still calculated. If the unrounded dose is above 700 mg, use 700 mg.",
   }),
   Object.freeze({
     name: "mg/m² drugs",
     expression: "Dose (mg) = printed mg/m² × BSA used for dosing",
-    source: "Outline §4.2. F08 paclitaxel 175 mg/m². F06 paclitaxel 80 mg/m². F15 gemcitabine 1000 mg/m².",
+    source:
+      "Outline §4.2. Paclitaxel / Carboplatin paclitaxel 175 mg/m². Dose-dense weekly Paclitaxel / 3-weekly Carboplatin paclitaxel 80 mg/m². Gemcitabine / Carboplatin gemcitabine 1000 mg/m².",
     rules:
-      "No extra cap is stated for paclitaxel or gemcitabine. The F14 blood-count table is not applied to F15 gemcitabine (D19).",
+      "No extra cap is stated for paclitaxel or gemcitabine. The Gemcitabine blood-count table is not applied to Gemcitabine / Carboplatin.",
   }),
   Object.freeze({
     name: "Optional 20% reduction",
     expression: "Reduced dose = capped dose × 0.8",
-    source: "D23, confirmed 10 Dec 2026.",
+    source: "10 Dec 2026.",
     rules:
-      "Off unless you turn it on, separately for each drug. When it is on, the reduction always applies: calculate, then cap, then ×0.8, then round (D23, 10 Dec 2026). The result shows the full dose and the reduced dose.",
+      "Off unless you turn it on, separately for each drug. When it is on, the reduction always applies: calculate, then cap, then ×0.8, then round (10 Dec 2026). The result shows the full dose and the reduced dose.",
   }),
   Object.freeze({
     name: "Whole milligrams",
     expression: "Final dose = nearest whole mg",
-    source: "D24, confirmed 10 Dec 2026. Rounding is the last step.",
+    source: "10 Dec 2026. Rounding is the last step.",
     rules:
-      "A value ending in exactly 0.5 mg is rounded half up (D24, 10 Dec 2026). For example, 304.50 mg rounded half up to 305 mg (D24, 10 Dec 2026).",
+      "A value ending in exactly 0.5 mg is rounded half up (10 Dec 2026). For example, 304.50 mg rounded half up to 305 mg (10 Dec 2026).",
   }),
 ]);
 
@@ -796,7 +791,15 @@ function mgDrug({ id, name, mgPerM2, days, source, bsaUsed, reduce, basisLabel, 
 }
 
 function halfwayNote(before, after) {
-  return `${before} rounded half up to ${after} mg (D24, 10 Dec 2026).`;
+  return `${before} rounded half up to ${after} mg (10 Dec 2026).`;
+}
+
+/** Exact half-milligram full dose, before a 20% reduction, on every carboplatin path. */
+function pushFullDoseHalfway(steps, ruleNotes, fullResult, beforeMg) {
+  if (!fullResult.halfway || fullResult.places !== 0) return;
+  const note = `${beforeMg} rounded half up to ${fullResult.text} mg. This halfway value is the full dose, before the reduction.`;
+  steps.push(note);
+  ruleNotes.push(note);
 }
 
 function formatRatFixed(rat, places) {
@@ -852,7 +855,7 @@ export function aucRangeWarning(regimenId, auc) {
   const regimen = REGIMENS[regimenId];
   if (!regimen || !Number.isInteger(auc)) return null;
   if (auc < regimen.printedAucLow || auc > regimen.printedAucHigh) {
-    return `AUC ${auc} is outside the range printed on ${regimen.code} (${regimen.printedAuc}). Decision D27, 10 Dec 2026. The dose is still calculated.`;
+    return `AUC ${auc} is outside the range printed on the form (${regimen.printedAuc}). The dose is still calculated.`;
   }
   return null;
 }
@@ -916,7 +919,7 @@ function assembleBsa(height, weight) {
   let warning = null;
   if (capApplied) {
     warning =
-      `BSA capped at 2.0 m² (decision D6, 10 Dec 2026). ` +
+      `BSA capped at 2.0 m² (10 Dec 2026). ` +
       `Uncapped BSA: ${formatScaled(rawDisplay.scaled, 6)} m². ` +
       `Capped BSA used: ${formatScaled(usedScaled, 2)} m².`;
     steps.push(
@@ -930,7 +933,7 @@ function assembleBsa(height, weight) {
     steps.push(`${formatExact(height)} × ${formatExact(weight)} = ${formatExact(product)}.`);
     if (bsaHalfway) {
       steps.push(
-        `Rule not confirmed. The calculated BSA is exactly halfway between two 2-decimal values. D11 does not say which way a halfway value goes. Rounded half up to ${formatScaled(usedScaled, 2)} m².`,
+        `Rule not confirmed. The calculated BSA is exactly halfway between two 2-decimal values. It is not stated which way a halfway value goes. Rounded half up to ${formatScaled(usedScaled, 2)} m².`,
       );
     } else {
       steps.push(`Rounded to 2 decimal places: ${formatScaled(usedScaled, 2)} m². This is the BSA used for dosing.`);
@@ -984,7 +987,7 @@ function makeCarboplatinDrug({ aucValue, crcl, reduce, days, source }) {
   let capWarning = null;
   if (carboCapApplied) {
     capWarning =
-      `Carboplatin capped at 700 mg (decision D7, 10 Dec 2026). ` +
+      `Carboplatin capped at 700 mg (10 Dec 2026). ` +
       `Uncapped dose: ${calvertDisplay.text} mg. Capped dose: 700 mg.`;
     steps.push(capWarning);
   } else {
@@ -1002,6 +1005,9 @@ function makeCarboplatinDrug({ aucValue, crcl, reduce, days, source }) {
     steps.push("20% dose reduction: off");
   }
   appendMgRounding(steps, ruleNotes, afterReduction, finalResult, 6);
+  if (carboReduction) {
+    pushFullDoseHalfway(steps, ruleNotes, fullResult, `${roundRat(afterCap, 6).text} mg`);
+  }
   return {
     id: "carboplatin",
     name: "Carboplatin",
@@ -1287,7 +1293,7 @@ export function checkDose(regimenId, input) {
   let bsaWarning = null;
   if (capApplied) {
     bsaWarning =
-      `BSA capped at 2.0 m² (decision D6, 10 Dec 2026). ` +
+      `BSA capped at 2.0 m² (10 Dec 2026). ` +
       `Uncapped BSA: ${formatScaled(rawDisplay.scaled, 6)} m². ` +
       `Capped BSA used: ${formatScaled(usedScaled, 2)} m².`;
     bsaSteps.push(
@@ -1303,7 +1309,7 @@ export function checkDose(regimenId, input) {
     );
     if (bsaHalfway) {
       bsaSteps.push(
-        `Rule not confirmed. The calculated BSA is exactly halfway between two 2-decimal values. D11 does not say which way a halfway value goes. Rounded half up to ${formatScaled(usedScaled, 2)} m².`,
+        `Rule not confirmed. The calculated BSA is exactly halfway between two 2-decimal values. It is not stated which way a halfway value goes. Rounded half up to ${formatScaled(usedScaled, 2)} m².`,
       );
     } else {
       bsaSteps.push(
@@ -1340,7 +1346,7 @@ export function checkDose(regimenId, input) {
   let carboWarning = null;
   if (carboCapApplied) {
     carboWarning =
-      `Carboplatin capped at 700 mg (decision D7, 10 Dec 2026). ` +
+      `Carboplatin capped at 700 mg (10 Dec 2026). ` +
       `Uncapped dose: ${calvertDisplay.text} mg. Capped dose: 700 mg.`;
     carboSteps.push(carboWarning);
   } else {
@@ -1358,11 +1364,8 @@ export function checkDose(regimenId, input) {
     carboSteps.push("20% dose reduction: off");
   }
   appendMgRounding(carboSteps, carboRuleNotes, afterReduction, finalResult, 6);
-  if (fullResult.halfway && carboReduction && fullResult.places === 0) {
-    carboRuleNotes.push(
-      halfwayNote(`${roundRat(afterCap, 6).text} mg`, fullResult.text) +
-        " This halfway value is the full dose, before the reduction.",
-    );
+  if (carboReduction) {
+    pushFullDoseHalfway(carboSteps, carboRuleNotes, fullResult, `${roundRat(afterCap, 6).text} mg`);
   }
 
   const drugs = [];

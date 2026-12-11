@@ -78,10 +78,11 @@ describe("final milligram rounding", () => {
 });
 
 describe("phase 2 regimens", () => {
-  test("the list is the 15 regimens, without the duplicate forms", () => {
-    assert.equal(Object.keys(REGIMENS).length, 15);
+  test("the list is the 14 regimens, without the duplicate forms", () => {
+    assert.equal(Object.keys(REGIMENS).length, 14);
     assert.equal(REGIMENS.F10, undefined);
     assert.equal(REGIMENS.F11, undefined);
+    assert.equal(REGIMENS.F16, undefined);
     assert.deepEqual(REGIMEN_ORDER.filter((id) => ["F12", "F13", "F17", "F09"].includes(id)), [
       "F12",
       "F13",
@@ -97,7 +98,14 @@ describe("phase 2 regimens", () => {
     assert.equal(REGIMENS.F07.indication.endsWith("."), false);
     assert.match(REGIMENS.F07.indication, /Carboplatin regimen$/);
     assert.match(REGIMENS.F06.indication, /DOSE DENSE WEEKLY PACLITAXEL \(1 HOUR\)/);
-    assert.match(REGIMENS.F08.indication, /PACLITAXEL \(3 HOURS\)/);
+    assert.equal(
+      REGIMENS.F08.indication,
+      "Epithelial Ovarian Carcinoma / Uterine Papillary Serous Carcinoma",
+    );
+    assert.equal(
+      REGIMENS.F08.sourceDetail,
+      "EPITHELIAL OVARIAN CARCINOMA\nPACLITAXEL (3 HOURS)\nCARBOPLATIN REGIME\n\nUTERINE PAPILLARY SEROUS CARCINOMA\nPACLITAXEL (3 HOURS)\nCARBOPLATIN REGIME",
+    );
     assert.match(REGIMENS.F15.indication, /Carboplatin Regimen \(For A\)/);
     assert.match(REGIMENS.F09.indication, /CISPLATIN \(BEP\) REGIME/);
     assert.match(REGIMENS.F12.indication, /METHOTREXATE AND FOLINIC ACID REGIME/);
@@ -220,11 +228,32 @@ describe("phase 2 regimens", () => {
     assert.ok(gemcitabine.steps.some((step) => step.includes("ANC/platelet table is not used")));
   });
 
-  test("F16 paclitaxel 285 mg and carboplatin 440 mg", () => {
-    const result = run("F16");
+  test("the carboplatin halfway note is the same on every carboplatin regimen", () => {
+    const expected = "531.500000 mg rounded half up to 532 mg. This halfway value is the full dose, before the reduction.";
+    const input = {
+      heightCm: "100",
+      weightKg: "25",
+      ageYears: "16",
+      creatinineUmolL: "40",
+      auc: 5,
+      reduce: { carboplatin: true },
+    };
+    for (const id of ["F06", "F07", "F08", "F15"]) {
+      const carboplatin = drug(run(id, input), "carboplatin");
+      assert.equal(carboplatin.finalDoseText, "425", id);
+      assert.equal(carboplatin.steps.includes(expected), true, id);
+      assert.equal(carboplatin.ruleNotes.includes(expected), true, id);
+    }
+  });
+
+  test("Paclitaxel / Carboplatin is the merged F08 entry at 285 mg and 440 mg", () => {
+    const result = run("F08");
     assert.equal(drug(result, "paclitaxel").finalDoseText, "285");
     assert.equal(drug(result, "carboplatin").finalDoseText, "440");
-    assert.equal(REGIMENS.F16.defaultAuc, 5);
+    assert.equal(drug(result, "paclitaxel").days, "Day 1");
+    assert.equal(drug(result, "carboplatin").days, "Day 1");
+    assert.equal(REGIMENS.F08.defaultAuc, 5);
+    assert.equal(REGIMENS.F08.paclitaxelMgPerM2, 175);
   });
 
   test("F17 EMA-CO uses methotrexate 200 mg/m² and shows vincristine to 2 decimals", () => {
@@ -293,7 +322,7 @@ describe("D33 flags", () => {
     const above = run("F07", { creatinineUmolL: "100.1", auc: 5 });
     assert.equal(above.creatinineFlag, "may require AUC reduction if not improving after hydration");
     assert.equal(typeof drug(above, "carboplatin").finalDoseMg, "number");
-    const high = run("F16", { creatinineUmolL: "121", auc: 5 });
+    const high = run("F08", { creatinineUmolL: "121", auc: 5 });
     assert.equal(high.ok, true);
     assert.equal(high.creatinineFlag, "may require AUC reduction if not improving after hydration");
     assert.equal(high.crcl.capApplied, false);
@@ -368,9 +397,9 @@ describe("printed day text", () => {
     assert.equal(drug(f17, "vincristine").days, "Day 8");
     assert.equal(drug(f17, "cyclophosphamide").days, "Day 8");
     assert.equal(drug(run("F13"), "folinic").days, "Day 2");
-    const f16 = run("F16");
-    assert.equal(drug(f16, "paclitaxel").days, "Day 1");
-    assert.equal(drug(f16, "carboplatin").days, "Day 1");
+    const merged = run("F08");
+    assert.equal(drug(merged, "paclitaxel").days, "Day 1");
+    assert.equal(drug(merged, "carboplatin").days, "Day 1");
     assert.equal(drug(run("F09"), "bleomycin-30").days, "Day 6 or Day 8");
     assert.equal(REGIMENS.F01.components[0].days, null);
     assert.equal(REGIMENS.F07.components[0].days, null);

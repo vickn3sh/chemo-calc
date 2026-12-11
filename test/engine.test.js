@@ -108,7 +108,7 @@ describe("constants and traceability", () => {
 
   test("the page carries the checking banner and does not store patient inputs", () => {
     const page = readFileSync(new URL("../index.html", import.meta.url), "utf8");
-    assert.ok(page.includes(banner));
+    assert.ok(page.replace(/<br\s*\/?>/gi, "").includes(banner));
   });
 
   test("client code does not store patient inputs or call analytics", () => {
@@ -213,7 +213,7 @@ describe("worked example A — 160 cm, 60 kg, age 60, creatinine 80, AUC 5", () 
     assert.equal(paclitaxel.days, "Days 1, 8 and 15");
     assert.equal(drug(result, "carboplatin").finalDoseMg, 440);
     assert.equal(drug(result, "carboplatin").days, "Day 1");
-    assert.equal(result.notes[0], "This checker uses Calvert and the F08 clearance formula.");
+    assert.equal(result.notes[0], "This checker uses Calvert and the Paclitaxel / Carboplatin clearance formula.");
     assert.equal(result.crcl.steps.some((step) => step.includes("1.04")), false);
     assert.ok(result.crcl.steps.some((step) => step === "Round to one decimal place"));
   });
@@ -420,7 +420,7 @@ describe("rounding of final milligrams", () => {
     const paclitaxel = drug(result, "paclitaxel");
     assert.equal(paclitaxel.fullUnrounded, "304.50");
     assert.equal(paclitaxel.finalDoseMg, 305);
-    assert.equal(paclitaxel.ruleNotes[0], "304.50 mg rounded half up to 305 mg (D24, 10 Dec 2026).");
+    assert.equal(paclitaxel.ruleNotes[0], "304.50 mg rounded half up to 305 mg (10 Dec 2026).");
     assert.equal(drug(result, "carboplatin").finalDoseMg, 550);
   });
 
@@ -436,7 +436,7 @@ describe("rounding of final milligrams", () => {
     const carboplatin = drug(result, "carboplatin");
     assert.equal(carboplatin.fullUnrounded, "337.500000");
     assert.equal(carboplatin.finalDoseMg, 338);
-    assert.equal(carboplatin.ruleNotes[0], "337.500000 mg rounded half up to 338 mg (D24, 10 Dec 2026).");
+    assert.equal(carboplatin.ruleNotes[0], "337.500000 mg rounded half up to 338 mg (10 Dec 2026).");
     assert.equal(drug(result, "paclitaxel").finalDoseMg, 110);
   });
 
@@ -449,7 +449,7 @@ describe("rounding of final milligrams", () => {
     assert.equal(paclitaxel.fullUnrounded, "297.50");
     assert.equal(paclitaxel.finalDoseMg, 298);
     assert.equal(paclitaxel.finalHalfway, true);
-    assert.equal(paclitaxel.ruleNotes[0], "297.50 mg rounded half up to 298 mg (D24, 10 Dec 2026).");
+    assert.equal(paclitaxel.ruleNotes[0], "297.50 mg rounded half up to 298 mg (10 Dec 2026).");
     assert.equal(paclitaxel.ruleNotes[0].includes("Rule not confirmed"), false);
   });
 
@@ -631,7 +631,7 @@ describe("D25, D26 and D27", () => {
     assert.equal(REGIMENS.F15.defaultAuc, 4);
     assert.equal(aucRangeWarning("F08", 5), null);
     assert.equal(aucRangeWarning("F08", 7), null);
-    assert.match(aucRangeWarning("F08", 4), /outside the range printed on F08 \(AUC 5–7\)/);
+    assert.match(aucRangeWarning("F08", 4), /outside the range printed on the form \(AUC 5–7\)/);
     assert.match(aucRangeWarning("F08", 1), /still calculated/);
     assert.equal(aucRangeWarning("F06", 4), null);
     assert.equal(aucRangeWarning("F06", 6), null);
@@ -644,12 +644,12 @@ describe("D25, D26 and D27", () => {
   test("an AUC outside the printed range still returns the dose", () => {
     const outside = dose("F08", { auc: 4 });
     assert.equal(outside.ok, true);
-    assert.match(outside.aucRangeWarning, /outside the range printed on F08/);
+    assert.match(outside.aucRangeWarning, /outside the range printed on the form/);
     assert.equal(drug(outside, "carboplatin").finalDoseMg, 352);
 
     const f15 = dose("F15", { auc: 5 });
     assert.equal(f15.ok, true);
-    assert.match(f15.aucRangeWarning, /printed on F15 \(AUC 4\)/);
+    assert.match(f15.aucRangeWarning, /printed on the form \(AUC 4\)/);
     assert.equal(drug(f15, "gemcitabine").finalDoseMg, 1630);
     assert.equal(drug(f15, "carboplatin").finalDoseMg, 440);
 

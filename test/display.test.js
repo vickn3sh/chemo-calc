@@ -56,6 +56,28 @@ test("a BSA cap note is shown only when uncapped BSA is above 2.0, and 2.00 beco
   assert.equal(shown.includes("Uncapped BSA: 2.00 m²"), false);
 });
 
+test("a 1 dp weight just over 2.0 does not print an uncapped BSA that looks like 2.00", () => {
+  const cases = [
+    { heightCm: "101", weightKg: "142.6" },
+    { heightCm: "101.5", weightKg: "141.9" },
+  ];
+  for (const input of cases) {
+    const result = checkDose("F02", { ...input, ageYears: "40" });
+    assert.equal(result.ok, true, JSON.stringify(result.errors));
+    assert.equal(result.bsa.capApplied, true);
+    assert.equal(result.bsa.used, "2.00");
+    const note = capNoteText(result.bsa.warning);
+    const uncapped = note.match(/Uncapped BSA:\s*(\d+\.\d+)/);
+    assert.ok(uncapped, note);
+    assert.notEqual(uncapped[1], "2.00");
+    assert.notEqual(uncapped[1], "2.000");
+    assert.equal(note.includes("Capped BSA used: 2.00 m²"), true);
+    const [whole, fraction] = uncapped[1].split(".");
+    assert.equal(whole, "2");
+    assert.equal(/[1-9]/.test(fraction), true);
+  }
+});
+
 test("printed day text is kept, including Day 1 and Day 8", () => {
   assert.equal(scheduleLabel("Day 1"), "Day 1");
   assert.equal(scheduleLabel("Day 8"), "Day 8");
