@@ -114,7 +114,6 @@ describe("constants and traceability", () => {
   test("client code does not store patient inputs or call analytics", () => {
     const files = ["js/engine.js", "js/app.js", "sw.js", "index.html"];
     const forbidden = [
-      "localStorage",
       "sessionStorage",
       "indexedDB",
       "document.cookie",
@@ -133,6 +132,12 @@ describe("constants and traceability", () => {
         assert.equal(text.includes(word), false, `${file} contains ${word}`);
       }
     }
+    const app = readFileSync(new URL("../js/app.js", import.meta.url), "utf8");
+    assert.equal(app.includes("hpp-dose-check-favorites"), true);
+    assert.equal(app.includes("hpp-dose-check-font"), true);
+    assert.equal(/setItem\(\s*["']height/.test(app), false);
+    assert.equal(/setItem\(\s*["']weight/.test(app), false);
+    assert.equal(/setItem\(\s*["']creatinine/.test(app), false);
   });
 });
 

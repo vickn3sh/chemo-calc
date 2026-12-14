@@ -111,6 +111,8 @@ test("rendered regimens show no form codes or decision codes", { timeout: 120_00
     failures.push(...hits(await read()).map((hit) => `about: ${hit}`));
     const aboutKicker = await page.locator("#app .kicker").innerText();
     if (aboutKicker !== "Department of O&G") failures.push(`about kicker: ${aboutKicker}`);
+    await page.goto(`${origin}/#/settings`, { waitUntil: "domcontentloaded" });
+    failures.push(...hits(await read()).map((hit) => `settings: ${hit}`));
     for (const id of REGIMEN_ORDER) {
       await page.goto(`${origin}/#/${id}`, { waitUntil: "domcontentloaded" });
       await page.locator(".reduction .field-label").waitFor();
@@ -152,12 +154,12 @@ test("a stale F16 link opens Paclitaxel / Carboplatin and favorites starts empty
     assert.deepEqual(await page.locator(".row-title").allInnerTexts(), ["Cisplatin"]);
     await page.getByRole("tab", { name: "Ovary" }).click();
     assert.deepEqual(await page.locator(".row-title").allInnerTexts(), [
+      "Paclitaxel / Carboplatin",
+      "Gemcitabine / Carboplatin",
+      "Dose-dense weekly Paclitaxel",
       "BEP",
       "Carboplatin",
-      "Dose-dense weekly Paclitaxel / 3-weekly Carboplatin",
       "Gemcitabine",
-      "Gemcitabine / Carboplatin",
-      "Paclitaxel / Carboplatin",
     ]);
   } finally {
     await browser.close();

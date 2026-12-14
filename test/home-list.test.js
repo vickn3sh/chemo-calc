@@ -1,28 +1,28 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { F06_IN_OVARY, HOME_TAB_IDS, homeListOrder, homeSubtitle, homeTabMemberIds, listedOnHomeTab, resolveRegimenId, siteTagsFor } from "../js/display.js";
+import { F06_IN_OVARY, HOME_TAB_IDS, homeListOrder, homeSubtitle, homeTabMemberIds, listedOnHomeTab, normalizeFavoriteIds, resolveRegimenId, siteTagsFor } from "../js/display.js";
 import { REGIMEN_ORDER, REGIMENS } from "../js/engine.js";
 import { aboutLede, strings } from "../js/strings.js";
 
 const HOME_ORDER = [
+  "F08",
+  "F15",
+  "F06",
   "F09",
   "F07",
   "F01",
-  "F06",
   "F02",
   "F13",
   "F17",
   "F14",
-  "F15",
   "F12",
   "F05",
-  "F08",
   "F03",
   "F04",
 ];
 
-test("the home list is A-Z by the displayed title", () => {
+test("the home list pins three regimens, then A-Z", () => {
   const ordered = homeListOrder(REGIMEN_ORDER.map((id) => REGIMENS[id]));
   assert.deepEqual(
     ordered.map((regimen) => regimen.id),
@@ -43,8 +43,8 @@ test("home tabs list the clinician groups in A-Z order", () => {
   const ids = (tab, starred = new Set()) => listedOnHomeTab(regimens, tab, starred).map((regimen) => regimen.id);
   assert.deepEqual(ids("all"), HOME_ORDER);
   assert.deepEqual(ids("cervix"), ["F01", "F05", "F03", "F04"]);
-  assert.deepEqual(ids("ovary"), ["F09", "F07", "F06", "F14", "F15", "F08"]);
-  assert.deepEqual(ids("uterus"), ["F02", "F08"]);
+  assert.deepEqual(ids("ovary"), ["F08", "F15", "F06", "F09", "F07", "F14"]);
+  assert.deepEqual(ids("uterus"), ["F08", "F02"]);
   assert.deepEqual(ids("gtd"), ["F13", "F17", "F12"]);
   assert.equal(ids("ovary").length, 6);
   assert.equal(ids("all").includes("F06"), true);
@@ -55,10 +55,17 @@ test("favorites uses the existing star set and is empty until a regimen is starr
   assert.deepEqual(listedOnHomeTab(regimens, "favorites", new Set()), []);
   assert.deepEqual(
     listedOnHomeTab(regimens, "favorites", new Set(["F08", "F01"])).map((regimen) => regimen.id),
-    ["F01", "F08"],
+    ["F08", "F01"],
   );
   assert.equal(strings.noFavorites, "No starred regimens.");
   assert.equal(strings.star, "Star this regimen");
+});
+
+test("favorite ids drop unknown values and map f16 onto F08 once", () => {
+  const known = (id) => ["F08", "F01", "F15", "F06"].includes(id);
+  assert.deepEqual(normalizeFavoriteIds(["f16", "nope", "F08", "F01", "F16", 12], known), ["F08", "F01"]);
+  assert.deepEqual(normalizeFavoriteIds("F08", known), []);
+  assert.deepEqual(normalizeFavoriteIds(null, known), []);
 });
 
 test("an F16 id resolves to the merged Paclitaxel / Carboplatin regimen", () => {

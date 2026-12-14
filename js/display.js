@@ -138,9 +138,40 @@ export function calculatedDrugs(drugs) {
   return drugs.filter((item) => item.calculated);
 }
 
-/** Home list order: A–Z on the displayed title, case-insensitive, numbers in numeric order. */
+const PINNED_HOME_IDS = ["F08", "F15", "F06"];
+
+/** Short names shown in the list, header, About regimen headings, and the report email. The engine title stays the printed name and a search alias. */
+const DISPLAY_TITLES = {
+  F06: "Dose-dense weekly Paclitaxel",
+};
+
+export function displayTitle(regimen) {
+  return DISPLAY_TITLES[regimen.id] ?? regimen.title;
+}
+
+/** Pinned regimens first, then A–Z on the displayed title. */
 export function homeListOrder(regimens) {
-  return regimens.toSorted((a, b) => a.title.localeCompare(b.title, "en", { numeric: true, sensitivity: "base" }));
+  const byId = new Map(regimens.map((regimen) => [regimen.id, regimen]));
+  const pinned = PINNED_HOME_IDS.map((id) => byId.get(id)).filter(Boolean);
+  const pinnedIds = new Set(pinned.map((regimen) => regimen.id));
+  const rest = regimens.filter((regimen) => !pinnedIds.has(regimen.id));
+  rest.sort((a, b) => displayTitle(a).localeCompare(displayTitle(b), "en", { numeric: true, sensitivity: "base" }));
+  return [...pinned, ...rest];
+}
+
+/** Keep known regimen ids. Map the retired f16 id onto F08 and drop duplicates. */
+export function normalizeFavoriteIds(ids, isKnown) {
+  if (!Array.isArray(ids)) return [];
+  const kept = [];
+  const seen = new Set();
+  for (const raw of ids) {
+    if (typeof raw !== "string" && typeof raw !== "number") continue;
+    const resolved = resolveRegimenId(String(raw).trim().toUpperCase());
+    if (!isKnown(resolved) || seen.has(resolved)) continue;
+    seen.add(resolved);
+    kept.push(resolved);
+  }
+  return kept;
 }
 
 /** One-line switch. F06 stays in All either way. true also lists it under Ovary. */
@@ -197,6 +228,171 @@ export function homeSubtitle(id) {
   return HOME_SUBTITLES[id] ?? "";
 }
 
+const SMALL_WORDS = new Set(["of", "or", "and", "the", "with", "for", "in", "to", "at", "on", "by"]);
+
+/** Canonical capitals. CO, IVB and PVC are kept so those printed tokens do not become Co, Ivb or Pvc. */
+const ACRONYM_FORMS = {
+  "5-fu": "5-FU",
+  mmc: "MMC",
+  bep: "BEP",
+  "ema-co": "EMA-CO",
+  ema: "EMA",
+  mtx: "MTX",
+  auc: "AUC",
+  iv: "IV",
+  hpp: "HPP",
+  ecog: "ECOG",
+  crcl: "CrCl",
+  gtd: "GTD",
+  co: "CO",
+  ivb: "IVB",
+  pvc: "PVC",
+  anc: "ANC",
+  bsa: "BSA",
+};
+
+function lettersOf(token) {
+  return token.replace(/[^A-Za-z]/g, "");
+}
+
+function isAllCapsToken(token) {
+  const letters = lettersOf(token);
+  return letters.length >= 2 && letters === letters.toUpperCase();
+}
+
+/**
+ * Title Case for text that was printed in capitals. Mixed-case words, numbers,
+ * units and punctuation stay as they are. Small words stay lowercase unless
+ * they are the first word of a line.
+ */
+export function titleCasePrinted(text) {
+  return String(text)
+    .split("\n")
+    .map((line) => {
+      let wordIndex = 0;
+      return line.replace(/[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*/g, (token) => {
+        if (!/[A-Za-z]/.test(token)) return token;
+        const first = wordIndex === 0;
+        wordIndex += 1;
+        return titleCaseToken(token, first);
+      });
+    })
+    .join("\n");
+}
+
+function titleCaseToken(token, first) {
+  const key = token.toLowerCase();
+  if (ACRONYM_FORMS[key] && isAllCapsToken(token)) return ACRONYM_FORMS[key];
+  if (token.includes("-")) {
+    return token
+      .split("-")
+      .map((part, index) => titleCasePart(part, first && index === 0))
+      .join("-");
+  }
+  return titleCasePart(token, first);
+}
+
+function titleCasePart(part, first) {
+  if (!isAllCapsToken(part)) return part;
+  const key = part.toLowerCase();
+  if (ACRONYM_FORMS[key]) return ACRONYM_FORMS[key];
+  if (key === "day") return "Day";
+  if (key === "days") return "Days";
+  if (!first && SMALL_WORDS.has(key)) return key;
+  return key.charAt(0).toUpperCase() + key.slice(1);
+}
+
+/**
+ * Sentence case for printed reference and order lines. The first word of a
+ * line is capitalised. Later words are lowercase. Acronyms keep their capitals.
+ * Mixed-case words, units, numbers and punctuation stay as printed.
+ */
+export function sentenceCasePrinted(text) {
+  return String(text)
+    .split("\n")
+    .map((line) => {
+      let wordIndex = 0;
+      return line.replace(/[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*/g, (token) => {
+        if (!/[A-Za-z]/.test(token)) return token;
+        const first = wordIndex === 0;
+        wordIndex += 1;
+        return sentenceCaseToken(token, first);
+      });
+    })
+    .join("\n");
+}
+
+function sentenceCaseToken(token, first) {
+  const key = token.toLowerCase();
+  if (ACRONYM_FORMS[key] && isAllCapsToken(token)) return ACRONYM_FORMS[key];
+  if (token.includes("-")) {
+    return token
+      .split("-")
+      .map((part, index) => sentenceCasePart(part, first && index === 0))
+      .join("-");
+  }
+  return sentenceCasePart(token, first);
+}
+
+function sentenceCasePart(part, first) {
+  if (!isAllCapsToken(part)) return part;
+  const key = part.toLowerCase();
+  if (ACRONYM_FORMS[key]) return ACRONYM_FORMS[key];
+  if (key === "day") return "Day";
+  if (key === "days") return "Days";
+  if (!first) return key;
+  return key.charAt(0).toUpperCase() + key.slice(1);
+}
+
+/** Drug names that appear in the printed titles. Used only to find where the diagnosis ends. */
+const DRUG_MARKERS = [
+  "actinomycin",
+  "bleomycin",
+  "carboplatin",
+  "cisplatin",
+  "cyclophosphamide",
+  "doxorubicin",
+  "etoposide",
+  "fluorouracil",
+  "folinic",
+  "gemcitabine",
+  "methotrexate",
+  "mitomycin",
+  "paclitaxel",
+  "vincristine",
+];
+
+function lineNamesDrug(line) {
+  const lower = line.toLowerCase();
+  return DRUG_MARKERS.some((marker) => lower.includes(marker));
+}
+
+/** Full printed title in Title Case. Paclitaxel / Carboplatin uses both form blocks. */
+export function printedFormTitle(regimen) {
+  return titleCasePrinted(regimen.sourceDetail || regimen.indication);
+}
+
+/**
+ * Diagnosis lines from the printed title, before the first drug line.
+ * Empty when the title starts with a drug. Every returned piece is an exact
+ * substring of the printed title. Two diagnoses are joined with " / " only
+ * when that string is already the regimen indication.
+ * Ruled exception: EMA-CO drops ": EMA-CO Regime" at the top only. The result
+ * is words from the printed title, not one exact substring. The bottom note
+ * still shows the full printed title.
+ */
+export function diagnosisText(regimen) {
+  if (regimen.id === "F17") return "Gestational Trophoblastic Diseases (High Risk)";
+  const full = printedFormTitle(regimen);
+  const lines = full.split("\n").map((line) => line.trim()).filter(Boolean);
+  if (!lines.length || lineNamesDrug(lines[0])) return "";
+  const parts = lines.filter((line) => !lineNamesDrug(line));
+  if (!parts.length || parts.some((part) => !full.includes(part))) return "";
+  if (parts.length === 1) return parts[0];
+  const joined = parts.join(" / ");
+  return joined === titleCasePrinted(regimen.indication) ? joined : "";
+}
+
 const SITE_TAG_LABELS = [
   ["cervix", "Cervix"],
   ["ovary", "Ovary"],
@@ -206,4 +402,24 @@ const SITE_TAG_LABELS = [
 
 export function siteTagsFor(id) {
   return SITE_TAG_LABELS.filter(([tab]) => homeTabMemberIds(tab).includes(id));
+}
+
+/** Tags for one drug line. Cap state is the engine's capWarning, not a new comparison. */
+export function doseTagLabels(drug) {
+  const tags = [];
+  if (drug?.capWarning) tags.push("Capped at 700 mg");
+  if (drug?.reductionApplied) tags.push("20% reduced");
+  return tags;
+}
+
+/** BSA and, on carboplatin regimens, CrCl, at the engine's displayed precision. */
+export function resultFactText(result) {
+  if (!result?.bsa && !result?.crcl) return "";
+  const parts = [];
+  if (result.bsa) {
+    const bsa = `BSA ${result.bsa.used} m²`;
+    parts.push(result.bsa.capApplied ? `${bsa}, capped at 2.0` : bsa);
+  }
+  if (result.crcl) parts.push(`CrCl ${result.crcl.display} mL/min`);
+  return parts.join(" · ");
 }

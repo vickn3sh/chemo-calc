@@ -47,10 +47,13 @@ test("layout labels the redesign added are present once", () => {
 test("the screen does not store inputs and the new shell is cached", () => {
   const app = readFileSync(new URL("../js/app.js", import.meta.url), "utf8");
   const worker = readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-  assert.equal(app.includes("localStorage"), false);
   assert.equal(app.includes("sessionStorage"), false);
+  assert.equal(app.includes("hpp-dose-check-favorites"), true);
+  assert.equal(app.includes("hpp-dose-check-font"), true);
   assert.equal(app.includes('from "./strings.js"'), true);
-  assert.equal(worker.includes("hpp-dose-check-v16"), true);
+  assert.equal(worker.includes("hpp-dose-check-v29"), true);
+  assert.equal(worker.includes("./js/logo.js"), true);
+  assert.equal(worker.includes("./icons/apple-touch-icon.png"), true);
   assert.equal(worker.includes("./js/display.js"), true);
   assert.equal(worker.includes("./fonts/IBMPlexSans-Regular.woff2"), true);
   assert.equal(worker.includes("./fonts/IBMPlexMono-Regular.woff2"), true);

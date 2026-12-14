@@ -44,6 +44,7 @@
   --gold: #d4b483;
   --paper: #f5f5fb;
   --card: #ffffff;
+  --field-bg: #ffffff;
   --ink: #241f33;
   --muted: #4e4860;
   --line: #e4e0ec;
@@ -70,6 +71,19 @@
 
 html {
   color-scheme: light;
+  font-size: 14px;
+}
+
+html[data-font="small"] {
+  font-size: 12px;
+}
+
+html[data-font="large"] {
+  font-size: 17px;
+}
+
+html[data-font="xlarge"] {
+  font-size: 20px;
 }
 
 body {
@@ -77,7 +91,7 @@ body {
   background: var(--paper);
   color: var(--ink);
   font-family: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  font-size: 14px;
+  font-size: 1rem;
   line-height: 1.35;
 }
 
@@ -113,13 +127,29 @@ input {
 
 .banner {
   margin: 0;
-  padding: 8px 12px;
+  padding: 4px 8px;
   background: var(--banner-bg);
   color: var(--banner-ink);
   text-align: center;
-  font-size: 13px;
+  font-size: 11px;
   font-weight: 700;
-  line-height: 1.35;
+  line-height: 1.25;
+}
+
+.header-end {
+  justify-content: flex-end;
+}
+
+.about-heading {
+  margin: 16px 14px 0;
+  color: var(--ink);
+  font-size: 1.7rem;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.about-heading + .kicker {
+  padding-top: 2px;
 }
 
 .header {
@@ -139,7 +169,7 @@ input {
 .header-code {
   margin: 0;
   color: #fff;
-  font-size: 11px;
+  font-size: 0.786rem;
   font-weight: 700;
   letter-spacing: 0.04em;
 }
@@ -148,7 +178,7 @@ input {
 .header-title {
   margin: 0;
   color: #fff;
-  font-size: 15px;
+  font-size: 1.071rem;
   font-weight: 650;
   font-weight: 600;
   line-height: 1.25;
@@ -181,7 +211,7 @@ input {
   min-width: 0;
   padding: 0 10px;
   border-radius: 8px;
-  background: #fff;
+  background: var(--field-bg);
   color: var(--ink);
 }
 
@@ -198,7 +228,7 @@ input {
   border: 0;
   padding: 9px 0;
   background: transparent;
-  font-size: 14px;
+  font-size: 1rem;
 }
 
 .search input:focus {
@@ -220,7 +250,7 @@ input {
   gap: 2px;
   overflow-x: auto;
   border-bottom: 1px solid var(--line);
-  background: #fff;
+  background: var(--card);
 }
 
 .home-tabs button,
@@ -231,7 +261,7 @@ input {
   background: transparent;
   padding: 10px 8px;
   color: var(--muted);
-  font-size: 12.5px;
+  font-size: 0.893rem;
   font-weight: 600;
   white-space: nowrap;
 }
@@ -254,17 +284,33 @@ input {
   white-space: pre-line;
 }
 
+.printed-form-note {
+  margin: 12px 14px 4px;
+  color: var(--muted);
+  font-size: 0.857rem;
+  line-height: 1.35;
+  scroll-margin-bottom: 50vh;
+}
+
+.printed-form-note p {
+  margin: 0;
+}
+
+.printed-form-label {
+  font-weight: 600;
+}
+
 .kicker,
 .stamp,
 .home-note {
   margin: 0;
   padding: 8px 14px 0;
-  font-size: 12px;
+  font-size: 0.857rem;
 }
 
 .quiet {
   margin: 0;
-  font-size: 12.5px;
+  font-size: 0.893rem;
 }
 
 .stack .stack {
@@ -274,7 +320,7 @@ input {
 .lede,
 .subhead {
   margin: 4px 14px 0;
-  font-size: 13px;
+  font-size: 0.929rem;
 }
 
 .subhead {
@@ -294,7 +340,7 @@ input {
   padding: 2px 4px 2px 0;
   border: 1px solid #e4e2f0;
   border-radius: 12px;
-  background: #fff;
+  background: var(--card);
   box-shadow: 0 1px 2px rgba(46, 42, 107, 0.06);
 }
 
@@ -310,7 +356,7 @@ input {
 .row-title {
   display: block;
   color: var(--indigo);
-  font-size: 14px;
+  font-size: 1rem;
   font-weight: 700;
   line-height: 1.3;
 }
@@ -318,7 +364,7 @@ input {
 .row-desc {
   display: block;
   margin-top: 2px;
-  font-size: 12.5px;
+  font-size: 0.893rem;
   line-height: 1.3;
   white-space: nowrap;
   overflow: hidden;
@@ -337,7 +383,7 @@ input {
   padding: 1px 7px;
   border-radius: 999px;
   color: #2e2a6b;
-  font-size: 11px;
+  font-size: 0.786rem;
   font-weight: 600;
   line-height: 1.45;
 }
@@ -378,7 +424,7 @@ input {
   margin: 0;
   padding: 16px 14px;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 0.929rem;
 }
 
 .text-link {
@@ -409,7 +455,7 @@ input {
   background: transparent;
   padding: 8px 10px;
   color: var(--indigo);
-  font-size: 13px;
+  font-size: 0.929rem;
   font-weight: 700;
   text-align: left;
 }
@@ -436,7 +482,7 @@ input {
 .instructions-body p {
   margin: 0 0 6px;
   color: #3a3450;
-  font-size: 12.5px;
+  font-size: 0.893rem;
 }
 
 .alerts {
@@ -465,7 +511,7 @@ input {
 .field-label {
   display: block;
   margin-bottom: 4px;
-  font-size: 13px;
+  font-size: 0.929rem;
   font-weight: 700;
 }
 
@@ -474,7 +520,7 @@ input {
   align-items: center;
   border: 1px solid #d5d0e0;
   border-radius: 8px;
-  background: #fff;
+  background: var(--field-bg);
   padding: 0 10px;
 }
 
@@ -490,7 +536,7 @@ input {
   border: 0;
   padding: 6px 0;
   background: transparent;
-  font-size: 16px;
+  font-size: 1.143rem;
 }
 
 .md-control input:focus {
@@ -505,7 +551,7 @@ input {
   flex: 0 0 auto;
   margin-left: 8px;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 0.929rem;
   font-weight: 600;
 }
 
@@ -531,9 +577,9 @@ input[aria-invalid="true"] {
   min-width: 0;
   border: 1px solid #d5d0e0;
   border-radius: 8px;
-  background: #fff;
+  background: var(--field-bg);
   padding: 8px 0;
-  font-size: 13px;
+  font-size: 0.929rem;
   font-weight: 700;
 }
 
@@ -547,7 +593,7 @@ input[aria-invalid="true"] {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 13px;
+  font-size: 0.929rem;
   font-weight: 600;
 }
 
@@ -559,7 +605,7 @@ input[aria-invalid="true"] {
   margin: 0;
   padding: 8px 10px;
   border-radius: 8px;
-  font-size: 12.5px;
+  font-size: 0.893rem;
   line-height: 1.4;
 }
 
@@ -604,7 +650,7 @@ input[aria-invalid="true"] {
   background: transparent;
   padding: 4px 0;
   color: var(--indigo);
-  font-size: 13px;
+  font-size: 0.929rem;
   font-weight: 700;
 }
 
@@ -615,10 +661,9 @@ h3 {
 
 h2 {
   margin: 14px 14px 6px;
-  font-size: 13px;
+  font-size: 0.929rem;
   font-weight: 700;
   letter-spacing: 0.02em;
-  text-transform: uppercase;
 }
 
 #panel-calculator,
@@ -626,7 +671,7 @@ h2 {
 #panel-notes {
   margin: 10px 12px 0;
   padding-bottom: 10px;
-  background: #fff;
+  background: var(--card);
   border: 1px solid #e4e2f0;
   border-radius: 12px;
 }
@@ -636,7 +681,7 @@ h2 {
   grid-template-columns: 8.5rem 1fr;
   gap: 3px 8px;
   margin: 0 14px;
-  font-size: 13px;
+  font-size: 0.929rem;
 }
 
 .facts dt {
@@ -649,7 +694,7 @@ h2 {
 
 .expression {
   margin: 0 14px 4px;
-  font-size: 14px;
+  font-size: 1rem;
   font-variant-numeric: tabular-nums;
 }
 
@@ -657,7 +702,7 @@ h2 {
 .ref-list {
   margin: 4px 14px 0;
   padding-left: 1.1rem;
-  font-size: 12.5px;
+  font-size: 0.893rem;
 }
 
 .steps li + li,
@@ -675,7 +720,7 @@ table.doses {
   width: calc(100% - 28px);
   margin: 0 14px;
   border-collapse: collapse;
-  font-size: 13px;
+  font-size: 0.929rem;
 }
 
 table.doses th,
@@ -697,7 +742,7 @@ table.doses .sub,
 .unconfirmed {
   color: var(--muted);
   font-weight: 500;
-  font-size: 12px;
+  font-size: 0.857rem;
 }
 
 table.doses .working td {
@@ -713,7 +758,7 @@ table.doses .working td {
 
 .formula h3 {
   margin: 0 14px 4px;
-  font-size: 14px;
+  font-size: 1rem;
   text-transform: none;
   letter-spacing: 0;
   color: var(--ink);
@@ -724,7 +769,7 @@ table.doses .working td {
   padding-top: 10px;
   border-top: 1px solid var(--line);
   color: var(--muted);
-  font-size: 12px;
+  font-size: 0.857rem;
 }
 
 .footer p {
@@ -758,12 +803,46 @@ table.doses .working td {
   color: #fff;
 }
 
+.result-scroll-wrap {
+  position: relative;
+  min-width: 0;
+}
+
 .result-scroll {
   display: flex;
   gap: 8px;
   align-items: flex-start;
   max-height: 34vh;
   overflow-y: auto;
+}
+
+.result-fade {
+  display: none;
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 18px;
+  background: linear-gradient(transparent, #2e2a6b);
+  pointer-events: none;
+}
+
+.result-scroll-wrap.is-overflowing .result-fade {
+  display: block;
+}
+
+.result-more {
+  margin: 2px 0 0;
+  color: #fff;
+  font-size: 0.857rem;
+  font-weight: 700;
+  line-height: 1.3;
+  opacity: 1;
+  transition: opacity 0.2s ease;
+}
+
+.result-more.is-hidden {
+  display: none;
 }
 
 .reduction {
@@ -793,7 +872,7 @@ table.doses .working td {
   border-radius: 8px;
   background: transparent;
   color: #fff;
-  font-size: 14px;
+  font-size: 1rem;
   font-weight: 700;
 }
 
@@ -803,7 +882,7 @@ table.doses .working td {
   border: 0;
   background: var(--indigo);
   color: #fff;
-  font-size: 13px;
+  font-size: 0.929rem;
   font-weight: 700;
 }
 
@@ -814,7 +893,7 @@ table.doses .working td {
 
 .result-label {
   flex: 0 0 auto;
-  font-size: 14px;
+  font-size: 1rem;
   font-weight: 700;
 }
 
@@ -824,7 +903,7 @@ table.doses .working td {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  font-size: 14px;
+  font-size: 1rem;
 }
 
 .result-line {
@@ -872,17 +951,50 @@ table.doses .num,
   border-radius: 6px;
   background: var(--warn-bg);
   color: var(--warn-ink);
-  font-size: 12px;
+  font-size: 0.857rem;
   font-weight: 600;
   line-height: 1.3;
 }
 
 .result-note,
+.result-facts,
 .result-body .result-days {
   margin-top: 2px;
   color: #f6e7c1;
-  font-size: 12px;
+  font-size: 0.857rem;
   font-weight: 600;
+}
+
+.result-mg {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.result-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 3px;
+}
+
+.dose-tag {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-family: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  font-size: max(11px, 0.75rem);
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.dose-tag-cap {
+  background: #f6e7c1;
+  color: #3a2a10;
+}
+
+.dose-tag-reduce {
+  background: #ffe566;
+  color: #3d2e00;
 }
 
 .errors,
@@ -895,8 +1007,29 @@ table.doses .num,
 
 .tabbar {
   display: flex;
-  background: #fff;
+  background: var(--card);
   border-top: 1px solid var(--line);
+}
+
+.nav-mark-slot {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  pointer-events: none;
+}
+
+.nav-mark {
+  display: block;
+  width: 36px;
+  height: 36px;
+}
+
+html[data-mode="dark"] .kalyx-disc {
+  fill: #4c468f;
+  stroke: #fff;
+  stroke-width: 1.6;
 }
 
 .nav-btn {
@@ -909,7 +1042,7 @@ table.doses .num,
   border: 0;
   background: transparent;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 0.786rem;
   font-weight: 650;
   font-weight: 600;
   text-decoration: none;
@@ -984,4 +1117,120 @@ table.doses .num,
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
+}
+
+.settings-link {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 4px;
+  color: #fff;
+  font-size: 0.857rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.settings-panel {
+  margin: 12px;
+  padding: 12px 14px 16px;
+  background: var(--card);
+  border: 1px solid #e4e2f0;
+  border-radius: 12px;
+}
+
+.text-size {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.text-size button {
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid #d5d0e0;
+  border-radius: 8px;
+  background: var(--field-bg);
+  font-weight: 700;
+  text-align: left;
+}
+
+.text-size button[aria-checked="true"] {
+  border-color: var(--indigo);
+  background: var(--indigo);
+  color: #fff;
+}
+
+html[data-mode="dark"] {
+  color-scheme: dark;
+  --paper: #14131f;
+  --card: #221f33;
+  --field-bg: #2c2940;
+  --ink: #f7f4ff;
+  --muted: #d5d0e4;
+  --line: #3d3854;
+  --lavender: #2c2844;
+  --focus: #e8c36a;
+  --error-bg: #4a2222;
+  --error-ink: #ffd7d7;
+  --error-line: #8a4040;
+  --gap-bg: #3a3218;
+  --gap-ink: #f6e7c1;
+  --gap-line: #8a7040;
+}
+
+html[data-mode="dark"] .row,
+html[data-mode="dark"] .settings-panel,
+html[data-mode="dark"] #panel-calculator,
+html[data-mode="dark"] #panel-working,
+html[data-mode="dark"] #panel-notes {
+  border-color: var(--line);
+}
+
+html[data-mode="dark"] .instructions-body p,
+html[data-mode="dark"] .instructions-toggle,
+html[data-mode="dark"] h2,
+html[data-mode="dark"] h3,
+html[data-mode="dark"] .text-button,
+html[data-mode="dark"] .text-link,
+html[data-mode="dark"] .field-label,
+html[data-mode="dark"] .row-title,
+html[data-mode="dark"] .nav-btn[aria-current="page"],
+html[data-mode="dark"] .home-tabs button[aria-selected="true"],
+html[data-mode="dark"] .subtabs button[aria-selected="true"] {
+  color: #d9d4f5;
+}
+
+html[data-mode="dark"] .site-tag-cervix {
+  background: #3d3870;
+  color: #f4f1ff;
+}
+
+html[data-mode="dark"] .site-tag-ovary {
+  background: #343a62;
+  color: #f4f1ff;
+}
+
+html[data-mode="dark"] .site-tag-uterus {
+  background: #4a3d56;
+  color: #f8eefc;
+}
+
+html[data-mode="dark"] .site-tag-gtd {
+  background: #3a4354;
+  color: #eef2f8;
+}
+
+html[data-mode="dark"] .md-control,
+html[data-mode="dark"] .auc button,
+html[data-mode="dark"] .ecog button,
+html[data-mode="dark"] .text-size button {
+  border-color: var(--line);
+  color: var(--ink);
+}
+
+html[data-mode="dark"] .auc button[aria-checked="true"],
+html[data-mode="dark"] .ecog button[aria-checked="true"],
+html[data-mode="dark"] .text-size button[aria-checked="true"] {
+  color: #fff;
 }

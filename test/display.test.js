@@ -94,8 +94,8 @@ test("only calculated drug rows are shown, and cap notes are not repeated above 
   ]);
   assert.deepEqual(shown.map((item) => item.id), ["gemcitabine", "carboplatin"]);
   const app = readFileSync(new URL("../js/app.js", import.meta.url), "utf8");
-  assert.equal(app.includes("localStorage"), false);
   assert.equal(app.includes("sessionStorage"), false);
+  assert.equal(app.includes("hpp-dose-check-favorites"), true);
   assert.equal(app.includes("strings.newPatient"), true);
   assert.equal(app.includes("strings.clear"), false);
   const start = app.indexOf("const warnings");

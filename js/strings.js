@@ -15,7 +15,7 @@ export const strings = Object.freeze({
     "Not for prescription. For counter-checking calculations. Verify against the current HPP protocol. No patient data is stored.",
   noscript: "JavaScript is required to calculate. This page still does not store or send patient data.",
   docTitleSuffix: "HPP Gynae-Oncology",
-  appHeading: "Dose Check",
+  appHeading: "Kalyx",
   kicker: "Gynae-Oncology · Department of O&G · Hospital Pulau Pinang",
   lede: "A checking calculator for the HPP gynae-oncology chemotherapy regimens. It does not prescribe.",
   privacy: "Refreshing clears this page. Nothing is saved or sent.",
@@ -25,6 +25,7 @@ export const strings = Object.freeze({
   /* new: home search, tabs, stars, empty lists */
   searchLabel: "Search chemotherapy regimens",
   searchPlaceholder: "Search chemotherapy regimens",
+  searchPlaceholderShort: "Search regimens",
   tabAll: "All",
   tabFavorites: "Favorites",
   tabCervix: "Cervix",
@@ -32,6 +33,22 @@ export const strings = Object.freeze({
   tabUterus: "Uterus",
   tabGtd: "GTD",
   aboutKicker: "Department of O&G",
+  settingsTitle: "Settings",
+  settingsLink: "Settings",
+  textSize: "Text size",
+  textSizeHint: "This changes text size only. It does not change a dose.",
+  themeLabel: "Theme",
+  themeLight: "Light",
+  themeDark: "Dark",
+  themeSystem: "Follow phone",
+  openingTab: "Opening tab",
+  favoritesFallback: "No starred regimens yet, showing All.",
+  cappedTag: "Capped at 700 mg",
+  reducedTag: "20% reduced",
+  textSmall: "Small",
+  textNormal: "Normal",
+  textLarge: "Large",
+  textExtra: "Extra large",
   tabHome: "Home",
   tabAbout: "About",
   star: "Star this regimen",
@@ -44,7 +61,7 @@ export const strings = Object.freeze({
   drugCarboplatin: "Carboplatin",
 
   allRegimens: "All regimens",
-  aboutTitle: "Formulas and sources",
+  aboutTitle: "Kalyx",
   notInVersion: "Not in this version",
   missingGeneric: "That page is not in this checker. No dose is calculated.",
 
@@ -60,6 +77,7 @@ export const strings = Object.freeze({
   updateBanner: "Updated – tap to reload",
   workingEmpty: "The working appears here after the fields are valid.",
   versionLine: "v1.1, 11 Dec 2026",
+  printedFormLabel: "As printed on the form",
   aucHintF08: "Choose AUC as ordered by gynae-oncologist.",
   aucHintF06: "AUC 4 is selected unless you choose another whole number from 1 to 7.",
   aucHintF15: "AUC 4 is selected unless you choose another whole number from 1 to 7.",
@@ -85,16 +103,16 @@ export const strings = Object.freeze({
 
   referenceTitle: "Reference only",
   referenceHint: "These lines are copied from the form. They are not used in the dose.",
-  resultTitle: "Result for checking",
+  resultTitle: "Result for Checking",
   factHeight: "Height",
   factWeight: "Weight",
   factAge: "Age",
   factCreatinine: "Creatinine",
   factAuc: "AUC used",
   factPrintedAuc: "Printed AUC",
-  bsaTitle: "Body surface area",
+  bsaTitle: "Body Surface Area",
   bsaUnit: "m² used",
-  crclTitle: "Creatinine clearance",
+  crclTitle: "Creatinine Clearance",
   crclUnit: "mL/min",
   dosesTitle: "Doses",
   colDrug: "Drug",
@@ -105,8 +123,8 @@ export const strings = Object.freeze({
 
   phaseRegimens: "Regimens",
   notConfirmed: "Not confirmed",
-  decidedTitle: "Decided for this build",
-  notInVersionTitle: "Not in this version",
+  decidedTitle: "Decided for This Build",
+  notInVersionTitle: "Not in This Version",
   notInVersionBody:
     "No AKI flag, no cycle counter, and no folinic-acid timing. The Gemcitabine blood-count table is not used. Dilution volumes are reference text only.",
   decided: Object.freeze([
@@ -125,6 +143,12 @@ export const strings = Object.freeze({
     "Final milligram rounding: if the unrounded final dose, after any cap and any 20% reduction, is under 50 mg, round half up to 2 decimal places. 49.995 mg stays at 2 decimal places and rounds half up to 50.00 mg. 50 mg or more uses whole milligrams. An exact 0.5 mg at or above 50 mg rounds half up.",
   ]),
 });
+
+export function moreLinesBelow(count) {
+  const n = Number(count);
+  if (n === 1) return "▼ 1 more line below";
+  return `▼ ${n} more lines below`;
+}
 
 export function docTitle(heading) {
   return `${heading} — ${strings.docTitleSuffix}`;

@@ -2,7 +2,7 @@
  * App-shell cache only. Patient inputs are never written here.
  * They live in the page's memory until it is refreshed.
  */
-const CACHE = "hpp-dose-check-v16";
+const CACHE = "hpp-dose-check-v29";
 const ASSETS = [
   "./",
   "./index.html",
@@ -11,11 +11,13 @@ const ASSETS = [
   "./js/strings.js",
   "./js/display.js",
   "./js/build.js",
+  "./js/logo.js",
   "./js/app.js",
   "./manifest.webmanifest",
   "./icon.svg",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
+  "./icons/apple-touch-icon.png",
   "./fonts/IBMPlexSans-Regular.woff2",
   "./fonts/IBMPlexSans-SemiBold.woff2",
   "./fonts/IBMPlexSans-Bold.woff2",

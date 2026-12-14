@@ -15,6 +15,7 @@ import {
   regimenUsesCrCl,
 } from "./engine.js";
 import { BUILD } from "./build.js";
+import { kalyxMark } from "./logo.js";
 import {
   calculatedDrugs,
   capNoteText,
@@ -24,9 +25,17 @@ import {
   homeListOrder,
   homeSubtitle,
   homeTabMemberIds,
+  normalizeFavoriteIds,
   resolveRegimenId,
+  diagnosisText,
+  displayTitle,
+  doseTagLabels,
+  printedFormTitle,
+  resultFactText,
   scheduleLabel,
   siteTagsFor,
+  sentenceCasePrinted,
+  titleCasePrinted,
 } from "./display.js";
 import {
   aboutLede,
@@ -34,16 +43,14 @@ import {
   aucHintFor,
   carboplatinAbout,
   creatinineFact,
-  docTitle,
   doseMg,
   drugToggleLabel,
-  footerMeta,
   gemcitabineAbout,
   heightFact,
   missingNamed,
   paclitaxelAbout,
+  moreLinesBelow,
   reductionAppliedLine,
-  stampLine,
   strings,
   weightFact,
 } from "./strings.js";
@@ -61,10 +68,97 @@ for (const id of Object.keys(REGIMENS)) {
   instructionsOpen[id] = true;
 }
 
+const FAVORITES_KEY = "hpp-dose-check-favorites";
+const FONT_KEY = "hpp-dose-check-font";
+const THEME_KEY = "hpp-dose-check-theme";
+const TAB_KEY = "hpp-dose-check-tab";
+const FONT_SIZES = ["small", "normal", "large", "xlarge"];
+const THEMES = ["light", "dark", "system"];
+
 const starred = new Set();
 let homeQuery = "";
 let homeTab = "all";
+let favoritesLaunchNote = false;
 let openRegimen = null;
+let lastRegimenId = null;
+
+function readPref(key) {
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writePref(key, value) {
+  try {
+    window.localStorage.setItem(key, value);
+  } catch {
+    /* Preferences stay in memory when storage is blocked. */
+  }
+}
+
+function loadFavorites() {
+  const raw = readPref(FAVORITES_KEY);
+  if (!raw) return [];
+  try {
+    return normalizeFavoriteIds(JSON.parse(raw), (id) => Boolean(REGIMENS[id]));
+  } catch {
+    return [];
+  }
+}
+
+function saveFavorites() {
+  writePref(FAVORITES_KEY, JSON.stringify([...starred]));
+}
+
+function loadFont() {
+  const stored = readPref(FONT_KEY);
+  return FONT_SIZES.includes(stored) ? stored : "normal";
+}
+
+function applyFont(size) {
+  const next = FONT_SIZES.includes(size) ? size : "normal";
+  document.documentElement.dataset.font = next;
+  return next;
+}
+
+function loadTheme() {
+  const stored = readPref(THEME_KEY);
+  return THEMES.includes(stored) ? stored : "light";
+}
+
+function applyTheme(theme) {
+  const next = THEMES.includes(theme) ? theme : "light";
+  const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+  document.documentElement.dataset.theme = next;
+  document.documentElement.dataset.mode = next === "dark" || (next === "system" && prefersDark) ? "dark" : "light";
+  return next;
+}
+
+function storedOpeningTab() {
+  const stored = readPref(TAB_KEY);
+  return HOME_TAB_IDS.includes(stored) ? stored : "all";
+}
+
+function loadOpeningTab() {
+  const tab = storedOpeningTab();
+  if (tab === "favorites" && starred.size === 0) {
+    favoritesLaunchNote = true;
+    return "all";
+  }
+  return tab;
+}
+
+for (const id of loadFavorites()) starred.add(id);
+const storedFavorites = readPref(FAVORITES_KEY);
+if (storedFavorites != null && storedFavorites !== JSON.stringify([...starred])) saveFavorites();
+applyFont(loadFont());
+applyTheme(loadTheme());
+homeTab = loadOpeningTab();
+window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
+  if (document.documentElement.dataset.theme === "system") applyTheme("system");
+});
 
 function blankInputs(regimenId) {
   const regimen = REGIMENS[regimenId];
@@ -126,6 +220,7 @@ function route() {
   const hash = location.hash.replace(/^#\/?/, "");
   if (hash === "" || hash === "home") return { name: "home" };
   if (hash === "about") return { name: "about" };
+  if (hash === "settings") return { name: "settings" };
   const raw = hash.split(/[/?#]/)[0].toUpperCase();
   const id = resolveRegimenId(raw);
   if (raw === "F16") location.replace("#/f08");
@@ -149,15 +244,33 @@ function render() {
   } else if (current.name === "about") {
     heading = strings.aboutTitle;
     renderAbout();
+  } else if (current.name === "settings") {
+    heading = strings.settingsTitle;
+    renderSettings();
   } else if (current.name === "regimen") {
-    heading = REGIMENS[current.id].title;
+    heading = displayTitle(REGIMENS[current.id]);
     renderRegimen(current.id);
   } else {
     heading = strings.notInVersion;
     renderMissing(current.id);
   }
-  if (current.name === "regimen") openRegimen = current.id;
-  document.title = docTitle(heading);
+  if (current.name === "regimen") {
+    openRegimen = current.id;
+    lastRegimenId = current.id;
+  }
+  document.title = "Kalyx";
+}
+
+function reportProblemLink() {
+  const title = lastRegimenId && REGIMENS[lastRegimenId] ? displayTitle(REGIMENS[lastRegimenId]) : null;
+  const body = [
+    `Build: ${BUILD.version} (${BUILD.date})`,
+    `Version: ${SPEC.versionStamp}`,
+    `Cache: ${BUILD.cache}`,
+    `Regimen: ${title ?? "none"}`,
+  ].join("\n");
+  const href = `mailto:vickn3sh+DoseCheck@gmail.com?subject=${encodeURIComponent("Kalyx problem report")}&body=${encodeURIComponent(body)}`;
+  return el("p", { class: "panel-block" }, el("a", { class: "text-link report-problem", href }, "Report a problem"));
 }
 
 function drugNames(regimen) {
@@ -169,14 +282,22 @@ function regimenVisible(regimen) {
   if (homeTab !== "all" && homeTab !== "favorites" && !homeTabMemberIds(homeTab).includes(regimen.id)) return false;
   const query = homeQuery.trim().toLowerCase();
   if (!query) return true;
-  const haystack = [regimen.code, regimen.title, regimen.indication, regimen.source, drugNames(regimen)]
+  const haystack = [regimen.code, regimen.title, displayTitle(regimen), regimen.indication, regimen.source, drugNames(regimen)]
     .join(" ")
     .toLowerCase();
   return haystack.includes(query);
 }
 
+function settingsControl() {
+  return el(
+    "a",
+    { class: "settings-link no-print", href: "#/settings" },
+    strings.settingsLink,
+  );
+}
+
 function renderHome() {
-  header.append(searchField());
+  header.append(searchField(), settingsControl());
   header.className = "header";
   const tabs = el("div", { class: "home-tabs", role: "tablist" });
   const tabLabel = {
@@ -202,14 +323,18 @@ function renderHome() {
       ),
     );
   }
-  app.append(
+  const homeBits = [
     el("h1", { class: "visually-hidden" }, strings.appHeading),
     tabs,
     el("p", { class: "kicker" }, strings.kicker),
-    el("div", { class: "list", id: "regimen-list" }),
+  ];
+  if (favoritesLaunchNote) homeBits.push(el("p", { class: "home-note" }, strings.favoritesFallback));
+  homeBits.push(el("div", { class: "list", id: "regimen-list" }));
+  homeBits.push(
     el("p", { class: "home-note" }, strings.privacy),
     el("p", { class: "home-note" }, el("a", { class: "text-link", href: "#/about" }, strings.aboutLink)),
   );
+  app.append(...homeBits);
   paintRegimenList();
   dock.append(tabBar("home"));
 }
@@ -227,10 +352,25 @@ function searchField() {
     homeQuery = input.value;
     paintRegimenList();
   });
+  requestAnimationFrame(() => fitSearchPlaceholder(input));
+  document.fonts?.ready.then(() => fitSearchPlaceholder(input));
   return el("label", { class: "search" }, icon.search(), input);
 }
 
+function fitSearchPlaceholder(input) {
+  if (!input || input.clientWidth <= 0) return;
+  const probe = document.createElement("span");
+  probe.textContent = strings.searchPlaceholder;
+  const style = getComputedStyle(input);
+  probe.style.cssText = `position:absolute;left:-9999px;white-space:nowrap;visibility:hidden;font:${style.font};letter-spacing:${style.letterSpacing}`;
+  document.body.append(probe);
+  const needed = probe.getBoundingClientRect().width;
+  probe.remove();
+  input.placeholder = needed > input.clientWidth + 1 ? strings.searchPlaceholderShort : strings.searchPlaceholder;
+}
+
 function selectHomeTab(id) {
+  favoritesLaunchNote = false;
   homeTab = id;
   for (const button of app.querySelectorAll("[data-home-tab]")) {
     button.setAttribute("aria-selected", button.getAttribute("data-home-tab") === id ? "true" : "false");
@@ -268,7 +408,7 @@ function paintRegimenList() {
         el(
           "a",
           { class: "row-link", href: `#/${regimen.id.toLowerCase()}` },
-          el("span", { class: "row-title" }, regimen.title),
+          el("span", { class: "row-title" }, displayTitle(regimen)),
           el("span", { class: "row-desc" }, homeSubtitle(regimen.id)),
           el(
             "span",
@@ -285,6 +425,7 @@ function paintRegimenList() {
 function toggleStar(id) {
   if (starred.has(id)) starred.delete(id);
   else starred.add(id);
+  saveFavorites();
   paintRegimenList();
 }
 
@@ -297,6 +438,7 @@ function tabBar(current) {
       icon.home(),
       strings.tabHome,
     ),
+    kalyxMark(),
     el(
       "a",
       { class: "nav-btn", href: "#/about", "aria-current": current === "about" ? "page" : null },
@@ -307,15 +449,107 @@ function tabBar(current) {
   return bar;
 }
 
-function renderAbout() {
+function choiceGroup(labelId, options, current, onPick) {
+  const group = el("div", { class: "text-size", role: "radiogroup", "aria-labelledby": labelId });
+  for (const [value, label] of options) {
+    const selected = current === value;
+    group.append(
+      el(
+        "button",
+        {
+          type: "button",
+          role: "radio",
+          "aria-checked": selected ? "true" : "false",
+          onClick: () => onPick(value),
+        },
+        label,
+      ),
+    );
+  }
+  return group;
+}
+
+function renderSettings() {
   header.className = "header";
-  header.append(el("div", { class: "header-text" }, el("h1", { class: "header-title" }, strings.aboutTitle)));
+  header.append(
+    el("a", { class: "back no-print", href: "#/", "aria-label": strings.allRegimens }, icon.back()),
+    el("div", { class: "header-text" }, el("h1", { class: "header-title" }, strings.settingsTitle)),
+  );
+  const font = choiceGroup(
+    "text-size-label",
+    [
+      ["small", strings.textSmall],
+      ["normal", strings.textNormal],
+      ["large", strings.textLarge],
+      ["xlarge", strings.textExtra],
+    ],
+    loadFont(),
+    (value) => {
+      applyFont(value);
+      writePref(FONT_KEY, value);
+      render();
+    },
+  );
+  const theme = choiceGroup(
+    "theme-label",
+    [
+      ["light", strings.themeLight],
+      ["dark", strings.themeDark],
+      ["system", strings.themeSystem],
+    ],
+    loadTheme(),
+    (value) => {
+      applyTheme(value);
+      writePref(THEME_KEY, value);
+      render();
+    },
+  );
+  const opening = choiceGroup(
+    "opening-tab-label",
+    HOME_TAB_IDS.map((id) => [id, { all: strings.tabAll, favorites: strings.tabFavorites, cervix: strings.tabCervix, ovary: strings.tabOvary, uterus: strings.tabUterus, gtd: strings.tabGtd }[id]]),
+    storedOpeningTab(),
+    (value) => {
+      writePref(TAB_KEY, value);
+      render();
+    },
+  );
+  app.append(
+    reportProblemLink(),
+    el(
+      "div",
+      { class: "stack settings-panel" },
+      el("span", { class: "field-label", id: "text-size-label" }, strings.textSize),
+      el("p", { class: "hint" }, strings.textSizeHint),
+      font,
+    ),
+    el(
+      "div",
+      { class: "stack settings-panel" },
+      el("span", { class: "field-label", id: "theme-label" }, strings.themeLabel),
+      theme,
+    ),
+    el(
+      "div",
+      { class: "stack settings-panel" },
+      el("span", { class: "field-label", id: "opening-tab-label" }, strings.openingTab),
+      opening,
+    ),
+  );
+  dock.append(tabBar("about"));
+}
+
+function renderAbout() {
+  header.className = "header header-end";
+  header.append(settingsControl());
   const root = el("div", {});
   root.append(
+    el("h1", { class: "about-heading" }, strings.aboutTitle),
     el("p", { class: "kicker" }, strings.aboutKicker),
+    el("p", { class: "panel-block" }, el("a", { class: "text-link", href: "#/settings" }, strings.settingsTitle)),
     el("p", { class: "stamp" }, SPEC.versionStamp),
-    el("p", { class: "lede" }, aboutLede(SPEC.appName, SPEC.appVersion, SPEC.phase)),
+    el("p", { class: "lede" }, aboutLede("Kalyx", BUILD.version, SPEC.phase)),
     el("p", { class: "stamp" }, `${BUILD.version} · ${BUILD.date}`),
+    reportProblemLink(),
   );
   const formulas = el("div", {});
   FORMULAS.forEach((formula, index) => {
@@ -336,7 +570,7 @@ function renderAbout() {
   for (const id of REGIMEN_ORDER) {
     const regimen = REGIMENS[id];
     const block = el("div", { class: "panel-block" });
-    block.append(el("h3", {}, regimen.title), el("p", { class: "hint" }, regimen.indication));
+    block.append(el("h3", {}, displayTitle(regimen)), el("p", { class: "hint" }, titleCasePrinted(regimen.indication)));
     for (const line of aboutDrugLines(regimen)) block.append(el("p", {}, line));
     root.append(block);
   }
@@ -351,7 +585,6 @@ function renderAbout() {
 
   root.append(el("h2", {}, strings.notInVersionTitle));
   root.append(el("p", { class: "panel-block" }, strings.notInVersionBody));
-  root.append(footer());
   app.append(root);
   dock.append(tabBar("about"));
 }
@@ -384,8 +617,9 @@ function renderRegimen(id) {
     el(
       "div",
       { class: "header-text" },
-      el("h1", { class: "header-title" }, regimen.title),
+      el("h1", { class: "header-title" }, displayTitle(regimen)),
     ),
+    settingsControl(),
   );
 
   const subtabs = el("div", { class: "subtabs no-print", role: "tablist" });
@@ -413,10 +647,8 @@ function renderRegimen(id) {
     id: "panel-calculator",
     class: panel[id] === "calculator" ? "" : "is-hidden",
   });
-  calculator.append(el("p", { class: "subhead" }, regimen.indication), el("p", { class: "stamp" }, stampLine()));
-  if (regimen.sourceDetail) {
-    calculator.append(el("p", { class: "hint ref-line panel-block" }, regimen.sourceDetail));
-  }
+  const diagnosis = diagnosisText(regimen);
+  if (diagnosis) calculator.append(el("p", { class: "subhead" }, diagnosis));
   for (const note of regimen.notes) calculator.append(el("p", { class: "note panel-block" }, note));
   const formGaps = OPEN_ITEMS.filter((item) => item.where === id);
   if (formGaps.length) {
@@ -430,6 +662,7 @@ function renderRegimen(id) {
   calculator.append(fieldsBlock(id, regimen));
   const onForm = referenceBlock(regimen);
   if (onForm) calculator.append(onForm);
+  calculator.append(printedFormNote(regimen));
 
   const working = el("div", {
     id: "panel-working",
@@ -441,11 +674,21 @@ function renderRegimen(id) {
   });
   const refs = referenceBlock(regimen);
   if (refs) notes.append(refs);
-  notes.append(footer());
+  const notesFooter = footer();
+  if (notesFooter) notes.append(notesFooter);
 
   app.append(subtabs, calculator, working, notes);
   dock.append(resultBar(id));
   paintOutcome(id);
+}
+
+function printedFormNote(regimen) {
+  return el(
+    "div",
+    { class: "printed-form-note" },
+    el("p", { class: "printed-form-label" }, strings.printedFormLabel),
+    el("p", { class: "hint ref-line printed-form-title" }, printedFormTitle(regimen)),
+  );
 }
 
 function aboutDrugLines(regimen) {
@@ -710,21 +953,51 @@ function newPatient(id) {
 }
 
 function resultBar(id) {
+  const scroller = el(
+    "div",
+    { class: "result-scroll", role: "status", "aria-live": "polite" },
+    el("div", { class: "result-label" }, strings.resultLabel),
+    el("div", { class: "result-body", id: "result-body" }, strings.resultPrompt),
+  );
+  scroller.addEventListener("scroll", () => updateResultCue());
+  const wrap = el(
+    "div",
+    { class: "result-scroll-wrap" },
+    scroller,
+    el("div", { class: "result-fade", "aria-hidden": "true" }),
+  );
   return el(
     "div",
     { class: "resultbar" },
-    el(
-      "div",
-      { class: "result-scroll", role: "status", "aria-live": "polite" },
-      el("div", { class: "result-label" }, strings.resultLabel),
-      el("div", { class: "result-body", id: "result-body" }, strings.resultPrompt),
-    ),
+    wrap,
+    el("p", { class: "result-more is-hidden" }),
     el(
       "button",
       { type: "button", class: "new-patient", onClick: () => newPatient(id) },
       strings.newPatient,
     ),
   );
+}
+
+function updateResultCue() {
+  const scroller = document.querySelector(".result-scroll");
+  const cue = document.querySelector(".result-more");
+  const wrap = document.querySelector(".result-scroll-wrap");
+  if (!scroller || !cue || !wrap) return;
+  const port = scroller.getBoundingClientRect();
+  let hidden = 0;
+  for (const line of scroller.querySelectorAll(".result-line, .result-facts, .result-cap, .result-note")) {
+    const rect = line.getBoundingClientRect();
+    if (rect.height > 0 && rect.bottom > port.bottom + 1) hidden += 1;
+  }
+  if (hidden > 0) {
+    cue.textContent = moreLinesBelow(hidden);
+    cue.classList.remove("is-hidden");
+    wrap.classList.add("is-overflowing");
+  } else {
+    cue.classList.add("is-hidden");
+    wrap.classList.remove("is-overflowing");
+  }
 }
 
 function paintOutcome(id) {
@@ -741,6 +1014,7 @@ function paintOutcome(id) {
     working.replaceChildren(el("p", { class: "empty" }, strings.workingEmpty));
     body.replaceChildren(strings.resultPrompt);
     syncDockPadding();
+    updateResultCue();
     return;
   }
 
@@ -766,6 +1040,7 @@ function paintOutcome(id) {
     working.replaceChildren(el("p", { class: "empty" }, strings.workingEmpty));
     body.replaceChildren(strings.checkFields);
     syncDockPadding();
+    updateResultCue();
     reveal(list);
     return;
   }
@@ -787,15 +1062,31 @@ function paintOutcome(id) {
     body.append(el("div", { class: "result-note" }, strings.reductionTitle));
   }
   syncDockPadding();
+  updateResultCue();
+  requestAnimationFrame(() => updateResultCue());
 }
 
 function resultDoseNodes(result) {
   const calculated = result.drugs.filter((item) => item.calculated);
   const nodes = [];
+  const facts = resultFactText(result);
+  if (facts) nodes.push(el("p", { class: "result-facts" }, facts));
   calculated.forEach((item, index) => {
     const meta = el("span", { class: "result-meta" }, el("span", { class: "result-name" }, item.name));
     const schedule = scheduleLabel(item.days);
     if (schedule) meta.append(el("span", { class: "result-days" }, schedule));
+    const tags = doseTagLabels(item);
+    if (tags.length) {
+      meta.append(
+        el(
+          "span",
+          { class: "result-tags" },
+          ...tags.map((label) =>
+            el("span", { class: `dose-tag ${label === strings.cappedTag ? "dose-tag-cap" : "dose-tag-reduce"}` }, label),
+          ),
+        ),
+      );
+    }
     nodes.push(el("div", { class: "result-line" }, meta, el("span", { class: "result-mg" }, shownDose(item))));
     const next = calculated[index + 1];
     const beforeCarboplatin = !next || next.id === "carboplatin";
@@ -877,7 +1168,7 @@ function syncDockPadding() {
 function applyDockScrollMargin(gap) {
   const margin = `${gap}px`;
   for (const node of document.querySelectorAll(
-    ".md-control input, .auc, .auc button, .ecog, .ecog button, .reduction .switch, .reduction .field-label",
+    ".md-control input, .auc, .auc button, .ecog, .ecog button, .reduction .switch, .reduction .field-label, .printed-form-note",
   )) {
     node.style.scrollMarginTop = "8rem";
     node.style.scrollMarginBottom = margin;
@@ -893,7 +1184,7 @@ function shownDose(item) {
 function referenceBlock(regimen) {
   if (!regimen.reference.length) return null;
   const reference = el("section", { class: "stack" });
-  for (const line of regimen.reference) reference.append(el("p", { class: "hint ref-line" }, line));
+  for (const line of regimen.reference) reference.append(el("p", { class: "hint ref-line" }, sentenceCasePrinted(line)));
   return reference;
 }
 
@@ -946,7 +1237,8 @@ function renderResult(result) {
       el("button", { class: "text-button", type: "button", onClick: () => window.print() }, strings.print),
     ),
   );
-  root.append(footer(result));
+  const resultFooter = footer(result);
+  if (resultFooter) root.append(resultFooter);
   return root;
 }
 
@@ -1015,9 +1307,8 @@ function drugRows(item) {
 
 function footer(result) {
   const block = el("footer", { class: "footer" });
-  if (result?.regimen.sourceDetail) block.append(el("p", {}, result.regimen.sourceDetail));
-  block.append(el("p", {}, footerMeta()));
-  return block;
+  if (result?.regimen.sourceDetail) block.append(el("p", {}, titleCasePrinted(result.regimen.sourceDetail)));
+  return block.childElementCount ? block : null;
 }
 
 const banner = document.querySelector("#banner");
@@ -1030,6 +1321,7 @@ if (banner) {
 }
 
 window.addEventListener("hashchange", () => render());
+window.addEventListener("resize", () => fitSearchPlaceholder(document.querySelector(".search input")));
 render();
 
 function showUpdateBanner(registration) {
